@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
+//
+// The documents the dashboard api answers with, as spec-dashboard-kaptain-api
+// describes them. These follow the schemas by hand: a field added there is
+// added here.
+
+export type Status =
+  | 'orphan'
+  | 'missing'
+  | 'down'
+  | 'not-reachable'
+  | 'unsettled'
+  | 'environment-skipped'
+  | 'upgrade-available'
+  | 'healthy';
+
+export type EnvironmentState = 'reporting' | 'out-of-date' | 'no-data';
+
+// --- Overview ----------------------------------------------------------------
+
+export interface OverviewStrategy {
+  id: string;
+  displayName: string;
+  description?: string;
+  default?: boolean;
+}
+
+export interface OverviewEnvironment {
+  name: string;
+  displayName: string;
+  cluster: string;
+  state: EnvironmentState;
+  version?: string;
+  deploying?: boolean;
+  lastReportAt?: string;
+}
+
+export interface OverviewPipeline {
+  id: string;
+  displayName: string;
+  description?: string;
+  ordered: boolean;
+  environments: string[];
+  worstStatus: Status;
+  workloads: number;
+}
+
+export interface Overview {
+  apiVersion: string;
+  at: string;
+  history: { earliest?: string; latest: string };
+  strategy: string;
+  strategies: OverviewStrategy[];
+  statuses: { id: Status; band: string }[];
+  environments: OverviewEnvironment[];
+  pipelines: OverviewPipeline[];
+}
+
+// --- Grid --------------------------------------------------------------------
+
+export interface GridStrategy {
+  id: string;
+  displayName: string;
+  description?: string;
+  bandFactor: number;
+  // Least severe first, each with its weight.
+  bands: { id: string; weight: number }[];
+}
+
+export interface GridColumn {
+  environment: string;
+  displayName: string;
+  cluster: string;
+  state: EnvironmentState;
+  version?: string;
+  lastReportAt?: string;
+  deploy?: {
+    state?: 'deploying' | 'stable' | 'failed' | 'interrupted';
+    version?: string;
+    phase?: string;
+    startedAt?: string;
+    finishedVersion?: string;
+    finishedAt?: string;
+  };
+  positionWeight: number;
+}
+
+export interface Relation {
+  status: 'environment-skipped' | 'upgrade-available';
+  environment: string;
+  version: string;
+}
+
+export interface UnitCell {
+  status: Status;
+  also?: Status[];
+  version?: string;
+  relation?: Relation;
+  workloads: { total: number; healthy: number };
+}
+
+export interface Resource {
+  request?: number;
+  limit?: number;
+  use?: number;
+}
+
+export interface Pod {
+  name: string;
+  status: 'orphan' | 'down' | 'unsettled' | 'healthy' | 'stopping';
+  phase: 'Pending' | 'Running' | 'Succeeded' | 'Failed' | 'Unknown';
+  reason?: string;
+  ready: boolean;
+  terminating?: boolean;
+  current?: boolean;
+  restarts: number;
+  lastRestartAt?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  version?: string;
+  job?: string;
+  resources?: {
+    cpu?: Resource;
+    memory?: Resource;
+    disk?: { request?: number; limit?: number; volume?: number };
+  };
+}
+
+export type PortResult = 'connected' | 'refused' | 'timed-out' | 'not-tested' | 'excluded';
+
+export interface ServiceResult {
+  name: string;
+  ports: { port: number; name?: string; result: PortResult }[];
+}
+
+export interface WorkloadCell {
+  status: Status;
+  also?: Status[];
+  version?: string;
+  relation?: Relation;
+  replicas?: { desired: number; ready: number };
+  rolling?: boolean;
+  restarts?: number;
+  runs?: { completed: number; failed: number; running: number; retrying?: boolean };
+  services?: ServiceResult[];
+  pods: Pod[];
+}
+
+export type WorkloadKind = 'Deployment' | 'StatefulSet' | 'DaemonSet' | 'ReplicaSet' | 'Job' | 'CronJob' | 'Pod';
+
+export interface Workload {
+  id: string;
+  kind: WorkloadKind;
+  name: string;
+  path?: string;
+  project?: string;
+  priority: number;
+  priorityParts?: Record<string, number>;
+  cells: Record<string, WorkloadCell>;
+}
+
+export type UnitKind = 'product' | 'app' | 'bundle' | 'set' | 'standalone' | 'orphan-set';
+
+export interface Unit {
+  id: string;
+  kind: UnitKind;
+  name: string;
+  fullName?: string;
+  priority: number;
+  priorityParts?: Record<string, number>;
+  cells: Record<string, UnitCell>;
+  workloads: Workload[];
+}
+
+export interface Grid {
+  apiVersion: string;
+  at: string;
+  scope: {
+    kind: 'pipeline' | 'environment';
+    id: string;
+    displayName: string;
+    description?: string;
+    ordered: boolean;
+  };
+  strategy: GridStrategy;
+  columns: GridColumn[];
+  units: Unit[];
+}
+
+// The api's config, as it serves it back. Only shown, never interpreted, so
+// its shape is left open.
+export type Config = Record<string, unknown>;

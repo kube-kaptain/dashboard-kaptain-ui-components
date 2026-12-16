@@ -1,0 +1,20 @@
+apiVersion: kaptain.org/1.39
+kind: docker-build-dockerfile
+metadata:
+  description: "The dashboard's UI as React components, for the standalone UI and the Backstage plugin to share."
+
+spec:
+  layers:
+    - layerset-node-pnpm-build:[1.1]
+  global:
+    release:
+      versioning:
+        maxParts: '2'
+  main:
+    hooks:
+      postDockerTests: .github/bin/test-docker-image.bash
+
+user-data:
+  node-pnpm-build:
+    # The image holds the packed package and nothing else.
+    pack: true

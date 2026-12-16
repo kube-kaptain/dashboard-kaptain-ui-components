@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
+//
+// Reads what is shown from the api, and reads it again every so often while
+// the moment shown is now.
+
+import { useEffect, useRef, useState } from 'react';
+import type { DashboardClient } from './client';
+import type { Grid, Overview } from './types';
+
+export interface DashboardData {
+  overview: Overview | null;
+  grid: Grid | null;
+  // The tab the grid is of. While it differs from the tab asked for, the
+  // grid is the previous tab's and should not be shown as this one's.
+  gridTab: string;
+  // The grid of the environment on the "Only" tab, read for the dot on it
+  // while another tab is showing.
+  oneGrid: Grid | null;
+  oneEnvironment: string;
+  error: string | null;
+}
+
+export interface DashboardQuery {
+  // pipeline:<id> or environment:<name>. Empty until the overview says what
+  // there is.
+  tab: string;
+  at: string | null;
+  strategy: string | null;
+  oneEnvironment: string | null;
+  pollSeconds: number;
+}
+
+function gridOf(client: DashboardClient, tab: string, query: DashboardQuery, signal: AbortSignal): Promise<Grid> {
+  const moment = { at: query.at, strategy: query.strategy };
+  if (tab.indexOf('environment:') === 0) return client.environmentGrid(tab.slice(12), moment, signal);
+  return client.pipelineGrid(tab.replace(/^pipeline:/, ''), moment, signal);
+}
+
+export function useDashboardData(client: DashboardClient, query: DashboardQuery): DashboardData {
+  const [data, setData] = useState<DashboardData>({
+    overview: null,
+    grid: null,
+    gridTab: '',
+    oneGrid: null,
+    oneEnvironment: '',
+    error: null,
+  });
+  const [tick, setTick] = useState(0);
+  const { tab, at, strategy, oneEnvironment, pollSeconds } = query;
+  const latest = useRef(query);
+  latest.current = query;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let timer: number | null = null;
+
+    async function read() {
+      const asked = latest.current;
+      const moment = { at: asked.at, strategy: asked.strategy };
+      try {
+        const overview = await client.overview(moment, signal);
+        if (signal.aborted) return;
+        setData((previous) => ({ ...previous, overview, error: null }));
+        if (asked.tab) {
+          // Until one is chosen, the "Only" tab offers the first environment.
+          const known = overview.environments.map((environment) => environment.name);
+          const one = asked.oneEnvironment && known.indexOf(asked.oneEnvironment) >= 0 ? asked.oneEnvironment : known[0];
+          const oneTab = one ? 'environment:' + one : '';
+          const [grid, oneGrid] = await Promise.all([
+            gridOf(client, asked.tab, asked, signal),
+            // A failure to read the other tab's dot is not worth an error.
+            oneTab && oneTab !== asked.tab ? gridOf(client, oneTab, asked, signal).catch(() => null) : Promise.resolve(null),
+          ]);
+          if (signal.aborted) return;
+          setData((previous) => ({
+            ...previous,
+            grid,
+            gridTab: asked.tab,
+            oneGrid: oneTab === asked.tab ? grid : oneGrid,
+            oneEnvironment: one || '',
+            error: null,
+          }));
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        setData((previous) => ({ ...previous, error: error instanceof Error ? error.message : String(error) }));
+      }
+      // Now moves on, so it is read again. A moment in the past stays as it was.
+      if (!signal.aborted && asked.at === null && asked.pollSeconds > 0) {
+        timer = window.setTimeout(() => setTick((count) => count + 1), asked.pollSeconds * 1000);
+      }
+    }
+
+    read();
+    return () => {
+      controller.abort();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [client, tab, at, strategy, oneEnvironment, pollSeconds, tick]);
+
+  return data;
+}

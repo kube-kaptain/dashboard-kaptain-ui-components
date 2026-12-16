@@ -1,0 +1,788 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke) */
+
+/* A plain look: neutral greys for everything that is not status, and one
+   quiet blue for what is selected. Colour is kept for status and is not shy.
+   Healthy is the quietest of them, so what is going well recedes a little and
+   what is not stands out.
+
+   Everything is under the one root class, so the dashboard can sit inside
+   another page without touching it or being touched much by it.
+
+   Two themes, light and dark. The component sets data-theme on its root to
+   the one chosen, or to whichever the system prefers when the choice is
+   "auto".
+
+   The fonts named first are not shipped here. A host that wants them loads
+   them itself; without them the next in each list is used. */
+
+.dk-root {
+  --bg: #f2f3f5;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --ink: #15181d;
+  --ink-full: #000000;
+  --ink-2: #4a505a;
+  --ink-3: #6e7580;
+  --rule: #dfe2e7;
+  --rule-strong: #a2a8b2;
+  --accent: #33618f;
+  --shade: rgba(21, 24, 29, 0.42);
+
+  --st-broken: #d42a2a;
+  --st-dodgy: #f07a14;
+  --st-order: #e2b900;
+  --st-changed: #8a5fd6;
+  --st-healthy: #1f9d3d;
+  --st-silent: #8f969e;
+
+  /* The pattern down an out-of-date column: a square tile of bands at 45
+     degrees with the words in every other band. It is drawn as wide as the
+     column, so the words are as big as the column allows and never cut. */
+  --ood-pale: #f7d2d2;
+  --ood-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23f7d2d2'/%3E%3Cg stroke='%23d42a2a' stroke-width='42.43'%3E%3Cline x1='-60' y1='180' x2='180' y2='-60'/%3E%3Cline x1='-120' y1='120' x2='120' y2='-120'/%3E%3Cline x1='0' y1='240' x2='240' y2='0'/%3E%3C/g%3E%3Ctext x='60' y='60' transform='rotate(-45 60 60)' text-anchor='middle' dominant-baseline='central' font-family='Helvetica Neue, Arial, sans-serif' font-size='15' font-weight='800' letter-spacing='1.5' fill='%23ffffff'%3EOUT OF DATE%3C/text%3E%3C/svg%3E");
+
+  /* The same for a column that has never reported, in grey and quieter:
+     nothing broke, there is simply nothing yet. */
+  --nd-pale: #eceef1;
+  --nd-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23eceef1'/%3E%3Cg stroke='%23cfd3d9' stroke-width='42.43'%3E%3Cline x1='-60' y1='180' x2='180' y2='-60'/%3E%3Cline x1='-120' y1='120' x2='120' y2='-120'/%3E%3Cline x1='0' y1='240' x2='240' y2='0'/%3E%3C/g%3E%3Ctext x='60' y='60' transform='rotate(-45 60 60)' text-anchor='middle' dominant-baseline='central' font-family='Helvetica Neue, Arial, sans-serif' font-size='15' font-weight='800' letter-spacing='1.5' fill='%235a616c'%3ENO DATA%3C/text%3E%3C/svg%3E");
+
+  --tint: 46%;
+  --tint-loud: 66%;
+  --tint-quiet: 24%;
+
+  --sans: "IBM Plex Sans", "Helvetica Neue", Helvetica, sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Arial Narrow", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* The component fills the height its container gives it. The grid takes
+     whatever is left between the bars and scrolls inside itself. */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.dk-root[data-theme="dark"] {
+  --bg: #0f1114;
+  --surface: #17191e;
+  --raised: #1d2026;
+  --ink: #e6e8eb;
+  --ink-full: #ffffff;
+  --ink-2: #b4b9c1;
+  --ink-3: #868c96;
+  --rule: #2b2f37;
+  --rule-strong: #4d535e;
+  --accent: #7fa9d6;
+  --shade: rgba(0, 0, 0, 0.62);
+
+  --st-broken: #e53e3e;
+  --st-order: #f2c81e;
+  --st-healthy: #30b653;
+  --st-silent: #6d7782;
+
+  --ood-pale: #3d1b1b;
+  --ood-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%233d1b1b'/%3E%3Cg stroke='%23e53e3e' stroke-width='42.43'%3E%3Cline x1='-60' y1='180' x2='180' y2='-60'/%3E%3Cline x1='-120' y1='120' x2='120' y2='-120'/%3E%3Cline x1='0' y1='240' x2='240' y2='0'/%3E%3C/g%3E%3Ctext x='60' y='60' transform='rotate(-45 60 60)' text-anchor='middle' dominant-baseline='central' font-family='Helvetica Neue, Arial, sans-serif' font-size='15' font-weight='800' letter-spacing='1.5' fill='%23ffffff'%3EOUT OF DATE%3C/text%3E%3C/svg%3E");
+
+  --nd-pale: #1b1e24;
+  --nd-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%231b1e24'/%3E%3Cg stroke='%232e333c' stroke-width='42.43'%3E%3Cline x1='-60' y1='180' x2='180' y2='-60'/%3E%3Cline x1='-120' y1='120' x2='120' y2='-120'/%3E%3Cline x1='0' y1='240' x2='240' y2='0'/%3E%3C/g%3E%3Ctext x='60' y='60' transform='rotate(-45 60 60)' text-anchor='middle' dominant-baseline='central' font-family='Helvetica Neue, Arial, sans-serif' font-size='15' font-weight='800' letter-spacing='1.5' fill='%23a3a9b3'%3ENO DATA%3C/text%3E%3C/svg%3E");
+
+  --tint: 44%;
+  --tint-loud: 62%;
+  --tint-quiet: 22%;
+}
+
+.dk-root {
+  * { box-sizing: border-box; }
+
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  code { font-family: var(--mono); font-size: 0.92em; }
+
+  /* The page is one screen high. The grid takes whatever height is left and
+     scrolls inside itself, so the bars above and below it never move. */
+  .dk-app {
+    flex: 1;
+    min-height: 0;
+    min-width: 760px;
+    display: flex;
+    flex-direction: column;
+    padding: 0 20px;
+  }
+  .loading { padding: 40px 0; color: var(--ink-3); }
+
+  &.is-resizing { cursor: col-resize; user-select: none; }
+
+  /* --- Masthead ------------------------------------------------------------- */
+
+  .mast {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 12px 0 10px;
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+
+  /* The logo and the title beside it are the same height: the title's letters
+     stand as tall as the logo. */
+  .logo { display: block; width: 36px; height: 36px; }
+
+  .mast h1 {
+    margin: 0;
+    font-family: var(--sans);
+    font-weight: 500;
+    font-size: 30px;
+    line-height: 36px;
+  }
+
+
+  .mast-tools { display: flex; align-items: center; gap: 10px; }
+
+  .dk-filter {
+    width: 210px;
+    padding: 6px 10px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+  }
+
+  .btn {
+    padding: 6px 12px;
+    background: var(--ink);
+    color: var(--bg);
+    border: 1px solid var(--ink);
+    border-radius: 2px;
+    font-family: var(--cond);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+  .btn:hover { background: var(--accent); border-color: var(--accent); }
+  .btn-quiet {
+    padding: 3px 10px;
+    background: var(--surface);
+    color: var(--ink);
+    border-color: var(--rule-strong);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  .btn-quiet:hover { background: var(--surface); border-color: var(--accent); color: var(--accent); }
+
+  /* The theme choice: small, in the top corner. */
+  .theme-pick .seg button { padding: 3px 8px; font-size: 12px; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .errors {
+    flex: none;
+    margin: 8px 0;
+    padding: 10px 14px;
+    border: 1px solid var(--st-broken);
+    border-left-width: 4px;
+    background: color-mix(in srgb, var(--st-broken) 14%, var(--surface));
+  }
+  .errors p { margin: 2px 0; }
+
+  /* --- Tabs ----------------------------------------------------------------- */
+
+  /* Each tab is a box with its own edge. The one in use is lighter, wears a
+     brass cap, and breaks through the rule beneath the row. */
+  .tabs {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 5px;
+    border-bottom: 2px solid var(--ink);
+  }
+
+  .tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px 7px;
+    background: color-mix(in srgb, var(--ink) 9%, var(--bg));
+    border: 1px solid var(--rule-strong);
+    border-bottom: 0;
+    border-radius: 4px 4px 0 0;
+    font-family: var(--cond);
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: var(--ink-2);
+  }
+  .tab:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, var(--bg)); }
+  .tab.is-on {
+    top: 2px;
+    padding-top: 6px;
+    padding-bottom: 9px;
+    background: var(--surface);
+    border-color: var(--ink);
+    border-top: 3px solid var(--accent);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .tab .count { font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--ink-3); }
+
+  /* The "Only" tab: one environment by itself. It sits with the rest. */
+  .tab-one-btn { padding: 0; background: none; border: 0; font: inherit; letter-spacing: inherit; color: inherit; }
+  .tab-one select { font-family: var(--mono); font-size: 12px; padding: 2px 6px; }
+
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--c, var(--st-silent));
+    border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+    flex: none;
+  }
+
+  /* --- Toolbar -------------------------------------------------------------- */
+
+  .toolbar {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 26px;
+    padding: 10px 0 6px;
+  }
+
+  .tool { display: flex; align-items: center; gap: 8px; }
+
+  .cap {
+    font-family: var(--cond);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 2px; overflow: hidden; }
+  .seg button {
+    padding: 4px 10px;
+    background: var(--surface);
+    border: 0;
+    border-right: 1px solid var(--rule-strong);
+    color: var(--ink-2);
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { color: var(--ink); }
+  .seg button.is-on { background: var(--ink); color: var(--bg); }
+
+  select {
+    padding: 4px 8px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+  }
+
+  /* The "?" beside the priority rule, which opens the explanation. */
+  .q {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 50%;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--ink-2);
+  }
+  .q:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* --- Grid ----------------------------------------------------------------- */
+
+  .stage { flex: 1; min-height: 120px; display: flex; }
+
+  .grid-wrap {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    background: var(--surface);
+    border: 1px solid var(--ink);
+    border-radius: 2px;
+  }
+
+  /* Fixed layout: every column is exactly as wide as its <col> says, which is
+     what makes dragging a column edge work. */
+  .grid { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+
+  .grid th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 7px 8px 6px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface));
+    border-bottom: 2px solid var(--ink);
+    border-right: 1px solid var(--rule-strong);
+    text-align: left;
+    vertical-align: bottom;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .sort {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    max-width: 100%;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-family: var(--cond);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+  .sort:hover { color: var(--accent); }
+  .sort .arrow { width: 0.8em; font-size: 11px; color: var(--accent); }
+
+  /* The grip on a header's right edge. Nothing is drawn: the pointer turns into
+     the resize cursor over it, and that is the only sign. A drawn handle made
+     the headers look out of line with one another. */
+  .rz {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 5px;
+    height: 100%;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  /* The other half, at the start of the next header, so the two together sit
+     evenly either side of the line between them. */
+  .rz.rz-before { right: auto; left: 0; }
+
+  .weight { margin-left: 7px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+
+  .flag {
+    margin-left: 7px;
+    padding: 0 5px;
+    border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+    border-radius: 2px;
+    font-family: var(--cond);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .f-out-of-date { background: var(--st-broken); border-color: var(--st-broken); color: #ffffff; }
+  .f-silent { background: color-mix(in srgb, var(--st-silent) 40%, var(--surface)); }
+  .f-deploy { background: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+
+  .grid td {
+    padding: 2px 3px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
+  }
+  .grid tbody tr:hover > td { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+
+  td.c-name { padding-left: 10px; white-space: nowrap; text-overflow: ellipsis; }
+  td.c-kind { padding-left: 8px; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+  td.c-score, th.c-score { text-align: right; padding-right: 14px; }
+  td.c-score { font-family: var(--mono); font-size: 12.5px; }
+
+  .r-product > td { border-top: 1px solid var(--rule-strong); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  .r-product .nm { font-family: var(--cond); font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+  .r-workload .nm { font-family: var(--mono); font-size: 12.5px; }
+  .is-child td.c-name { padding-left: 34px; }
+  .is-quiet .c-score { color: var(--ink-3); }
+  .of { margin-left: 8px; font-size: 11.5px; color: var(--ink-3); }
+
+  .twist { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 2px 0; background: none; border: 0; }
+  button.twist:hover .nm { color: var(--accent); }
+  .chev { width: 12px; flex: none; font-size: 11px; color: var(--ink-3); }
+
+  /* The pods of an opened workload: a little smaller and set back, so they read
+     as belonging to the row above. */
+  .r-pod > td { background: color-mix(in srgb, var(--ink) 5%, transparent); border-bottom-style: dotted; }
+  /* One step in from the workload's name, the same step a workload takes in
+     from its product's. */
+  .r-pod td.c-name { padding-left: 52px; }
+  .r-pod.is-child td.c-name { padding-left: 76px; }
+  .pod-n { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+  .r-pod .pill { height: 22px; }
+  .r-pod .pill.st-silent { cursor: pointer; }
+  .r-pod .txt { font-size: 11.5px; }
+
+  /* An environment that has stopped reporting. What it last said cannot be
+     relied on, so its column shows none of it: one pattern runs down the whole
+     column, through every row. The page sets each cell's background position
+     so its piece of the pattern meets the pieces above and below. Lines between
+     rows are left out here, so that it reads as one thing. */
+  .grid tbody tr > td.cell.is-whole-column {
+    padding: 0;
+    background-color: var(--ood-pale);
+    background-image: var(--ood-tile);
+    background-repeat: repeat;
+    background-size: 100% auto;
+    background-origin: border-box;
+    border-top-color: transparent;
+    border-bottom-color: transparent;
+  }
+  /* A column that has never reported wears the same pattern in grey. */
+  .grid tbody tr > td.cell.is-no-data {
+    background-color: var(--nd-pale);
+    background-image: var(--nd-tile);
+  }
+
+  .nothing { padding: 26px 12px !important; color: var(--ink-3); text-align: center; }
+
+  /* --- Status --------------------------------------------------------------- */
+
+  .st-orphan, .st-missing, .st-down, .st-not-reachable, .st-out-of-date { --c: var(--st-broken); --t: var(--tint-loud); }
+  .st-unsettled { --c: var(--st-dodgy); }
+  .st-environment-skipped { --c: var(--st-order); }
+  .st-upgrade-available { --c: var(--st-changed); }
+  .st-healthy { --c: var(--st-healthy); --t: var(--tint-quiet); }
+  .st-silent { --c: var(--st-silent); }
+
+  /* A second status: a strip of its colour down the cell's right-hand side,
+     answering the first status's bar on the left. */
+  .alsos { position: absolute; top: 0; bottom: 0; right: 0; display: flex; }
+  .also {
+    display: block;
+    width: 7px;
+    height: 100%;
+    background: var(--c);
+    border-left: 1px solid color-mix(in srgb, var(--c) 60%, var(--ink));
+  }
+  .chip-also { position: relative; padding-right: 15px; border-left-width: 1px; background: var(--surface); border-color: var(--rule-strong); overflow: hidden; }
+  .chip-also .also { position: absolute; top: 0; bottom: 0; right: 0; height: auto; }
+
+  .pill {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    height: 27px;
+    padding: 0 8px 0 7px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--c) var(--t, var(--tint)), var(--surface));
+    border: 1px solid color-mix(in srgb, var(--c) 78%, var(--ink));
+    border-left: 4px solid var(--c);
+    border-radius: 2px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  button.pill:hover { outline: 1px solid var(--ink); }
+  .pill.is-selected { outline: 2px solid var(--ink); outline-offset: 0; }
+  .pill.st-orphan .txt, .pill.st-missing .txt, .pill.st-down .txt, .pill.st-not-reachable .txt { font-weight: 500; }
+  .pill.st-silent { background: color-mix(in srgb, var(--c) 30%, var(--surface)); color: var(--ink-2); cursor: default; }
+
+  /* The main text in a coloured box is full strength: black on the light
+     fills, white on the dark ones. The grey "No data" box stays muted, since it
+     says there is nothing to read. */
+  .txt { font-family: var(--mono); font-size: 12.5px; color: var(--ink-full); }
+  .pill.st-silent .txt { color: inherit; }
+  .pill .sub { margin-left: auto; padding-left: 8px; font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
+
+  .cell.is-empty {
+    background-image: radial-gradient(var(--rule-strong) 1px, transparent 1.2px);
+    background-size: 8px 8px;
+    background-position: 4px 4px;
+  }
+
+  /* --- Detail --------------------------------------------------------------- */
+
+  /* Docked under the grid. The grid gives up height to it and keeps its scroll
+     position, so the top of the list stays where it was. */
+  .detail {
+    flex: none;
+    max-height: 40vh;
+    margin-top: 8px;
+    overflow: auto;
+    background: var(--raised);
+    border: 1px solid var(--ink);
+    border-top: 3px solid var(--accent);
+    border-radius: 2px;
+  }
+
+  .detail-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px 7px 14px;
+    background: var(--raised);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  .crumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+  .crumb-env {
+    font-family: var(--cond);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .crumb { padding: 0; background: none; border: 0; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; text-align: left; }
+  button.crumb { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+  button.crumb:hover { color: var(--accent); }
+  .crumb.is-here { font-weight: 500; }
+  .sep { color: var(--ink-3); }
+
+  .x { padding: 2px 6px; background: none; border: 0; color: var(--ink-3); font-size: 13px; }
+  .x:hover { color: var(--ink); }
+
+  .detail-body { padding: 10px 14px 12px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 36px; align-items: start; }
+  .col > h3:first-child { margin-top: 2px; }
+
+  .status-line { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+  .status-line p { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
+  .status-line .chip { flex: none; font-weight: 500; }
+  .gone { margin: 4px 0; color: var(--ink-3); }
+
+  .facts { margin: 0 0 4px; }
+  .facts > div { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; border-bottom: 1px dotted var(--rule-strong); }
+  .facts dt { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+  .facts dd { margin: 0; font-family: var(--mono); font-size: 12.5px; text-align: right; overflow-wrap: anywhere; }
+
+  .detail h3 {
+    margin: 16px 0 8px;
+    font-family: var(--cond);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .h-note { margin-left: 6px; font-family: var(--sans); font-weight: 400; letter-spacing: 0; text-transform: none; }
+
+  .meter { margin-bottom: 20px; }
+  .meter:last-of-type { margin-bottom: 14px; }
+  .meter-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+  .meter-name { font-weight: 500; font-size: 12.5px; }
+  .meter-nums { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); text-align: right; }
+
+  .track { position: relative; height: 8px; background: color-mix(in srgb, var(--ink) 14%, var(--raised)); border-radius: 4px; }
+  .track.is-unknown {
+    background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--ink) 14%, transparent) 5px 10px);
+  }
+  .fill { height: 100%; background: var(--ink-2); border-radius: 4px; }
+  .fill.is-over { background: var(--st-dodgy); }
+  .tick { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); }
+  .tick.is-limit { background: var(--st-broken); }
+  .tick b {
+    position: absolute;
+    top: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 400;
+    font-style: normal;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .tick.is-end b { transform: translateX(-100%); left: 2px; }
+
+  .lines { list-style: none; margin: 0; padding: 0; }
+  .line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 4px;
+    background: none;
+    border: 0;
+    border-bottom: 1px dotted var(--rule-strong);
+    text-align: left;
+  }
+  .line:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .line .dot { align-self: center; }
+  .line-name { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+  .line-meta { margin-left: auto; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+
+  /* --- Foot ----------------------------------------------------------------- */
+
+  .foot {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 20px;
+    margin: 8px 0;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; }
+  .foot-end { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 8px 1px 7px;
+    background: color-mix(in srgb, var(--c, var(--st-silent)) var(--t, var(--tint)), var(--surface));
+    border: 1px solid color-mix(in srgb, var(--c, var(--st-silent)) 78%, var(--ink));
+    border-left: 4px solid var(--c, var(--rule-strong));
+    border-radius: 2px;
+    font-size: 12px;
+    color: var(--ink-full);
+    white-space: nowrap;
+  }
+  .chip b { font-family: var(--mono); font-weight: 500; font-size: 11.5px; color: var(--ink-2); }
+  .chip-no-data {
+    --c: var(--st-silent);
+    background-image: repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--st-silent) 40%, transparent) 6px 12px);
+  }
+  .chip-out-of-date {
+    --c: var(--st-broken);
+    background-image: repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--st-broken) 55%, transparent) 6px 12px);
+  }
+  .chip.st-empty {
+    background-color: var(--surface);
+    background-image: radial-gradient(var(--rule-strong) 1px, transparent 1.2px);
+    background-size: 8px 8px;
+    border-color: var(--rule-strong);
+  }
+
+  /* --- Time bar ------------------------------------------------------------- */
+
+  .timebar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 8px 20px 7px;
+    background: var(--raised);
+    border-top: 2px solid var(--ink);
+  }
+  .timebar:empty { display: none; }
+
+  .track-btn {
+    flex: none;
+    padding: 5px 11px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-family: var(--cond);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+  }
+  .track-btn b { font-family: var(--mono); font-weight: 500; }
+  .track-btn.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .track-btn.is-on b { color: var(--accent); }
+
+  .time-rail { flex: 1; min-width: 0; }
+  .dk-time { display: block; width: 100%; margin: 0; accent-color: var(--accent); }
+  .time-ticks { display: flex; justify-content: space-between; margin-top: 2px; }
+  .time-tick {
+    padding: 0;
+    background: none;
+    border: 0;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+  .time-tick:hover { color: var(--ink); }
+  .time-tick.is-here { color: var(--accent); font-weight: 500; }
+
+  .time-now { flex: none; display: flex; align-items: baseline; gap: 8px; min-width: 150px; }
+  .dk-time-label { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+  .dk-time-label.is-past { color: var(--accent); font-weight: 500; }
+
+  /* --- Sheets --------------------------------------------------------------- */
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    background: var(--shade);
+  }
+
+  .sheet {
+    width: min(860px, 94vw);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--raised);
+    border: 1px solid var(--ink);
+    border-top: 3px solid var(--accent);
+    border-radius: 2px;
+    box-shadow: 0 24px 60px var(--shade);
+  }
+  .sheet-head { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-bottom: 1px solid var(--rule-strong); }
+  .sheet-head h2 { margin: 0 auto 0 0; font-family: var(--cond); font-size: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  /* What is on the tab, as a few numbers to the right of the priority rule. */
+  .stats { gap: 16px; font-size: 13px; color: var(--ink-2); }
+  .stat b { font-family: var(--mono); font-weight: 500; color: var(--ink-full); }
+  .stat.is-wanting b { color: var(--st-broken); }
+
+  /* A sheet of explanation: set to be read, in a plain face at a comfortable
+     size, with full-strength text and room between the lines. */
+  .sheet.prose { width: min(760px, 94vw); }
+  .sheet.prose .sheet-head h2 {
+    font-family: var(--sans);
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink-full);
+  }
+  .prose-body {
+    padding: 6px 26px 24px;
+    overflow: auto;
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink-full);
+  }
+  .prose-body .lead { margin: 14px 0 6px; font-size: 16.5px; }
+  .prose-body h3 { margin: 24px 0 8px; font-family: var(--sans); font-size: 16px; font-weight: 600; }
+  .prose-body p { margin: 8px 0; }
+  .prose-body ol, .prose-body ul { margin: 8px 0; padding-left: 22px; }
+  .prose-body li { margin: 5px 0; }
+  .prose-body .rules li { margin: 10px 0; }
+  .plain { width: 100%; margin: 10px 0 12px; border-collapse: collapse; font-size: 14.5px; }
+  .plain.narrow { width: auto; min-width: 300px; }
+  .plain th, .plain td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: middle; }
+  .plain th { border-bottom: 2px solid var(--rule-strong); font-weight: 600; }
+  .plain .num { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .plain .sum td { border-top: 2px solid var(--rule-strong); border-bottom: 0; font-weight: 600; }
+  .plain .chip { font-size: 13.5px; }
+  .code {
+    margin: 10px 14px 14px;
+    padding: 12px 14px;
+    overflow: auto;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .grid-wrap > .loading { margin: 0; padding: 26px 14px; }
+
+  /* The one row of a grid with nothing to show: tall enough for an
+     out-of-date column's pattern to be read in it. */
+  .r-none > td { height: 250px; vertical-align: top; }
+}

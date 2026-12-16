@@ -1,0 +1,109 @@
+{
+  "apiVersion": "kaptain.org/dashboard-overview/1.1",
+  "at": "2026-12-10T09:32:30Z",
+  "history": {
+    "earliest": "2026-12-10T09:30:00Z",
+    "latest": "2026-12-13T07:02:55Z"
+  },
+  "strategy": "dodgy-first",
+  "strategies": [
+    {
+      "id": "dodgy-first",
+      "displayName": "Dodgy above out of order",
+      "default": true
+    },
+    {
+      "id": "order-first",
+      "displayName": "Out of order above dodgy"
+    }
+  ],
+  "statuses": [
+    {
+      "id": "orphan",
+      "band": "broken"
+    },
+    {
+      "id": "missing",
+      "band": "broken"
+    },
+    {
+      "id": "down",
+      "band": "broken"
+    },
+    {
+      "id": "not-reachable",
+      "band": "broken"
+    },
+    {
+      "id": "unsettled",
+      "band": "dodgy"
+    },
+    {
+      "id": "environment-skipped",
+      "band": "out-of-order"
+    },
+    {
+      "id": "upgrade-available",
+      "band": "changed"
+    },
+    {
+      "id": "healthy",
+      "band": "none"
+    }
+  ],
+  "environments": [
+    {
+      "name": "run-shop-dev",
+      "displayName": "Dev",
+      "cluster": "cluster-a",
+      "state": "no-data"
+    },
+    {
+      "name": "run-shop-test",
+      "displayName": "Test",
+      "cluster": "cluster-b",
+      "state": "reporting",
+      "version": "1.8.0",
+      "deploying": false,
+      "lastReportAt": "2026-12-10T09:32:00Z"
+    },
+    {
+      "name": "run-shop-prod",
+      "displayName": "Prod",
+      "cluster": "cluster-c",
+      "state": "no-data"
+    },
+    {
+      "name": "run-sandbox",
+      "displayName": "run-sandbox",
+      "cluster": "cluster-a",
+      "state": "no-data"
+    }
+  ],
+  "pipelines": [
+    {
+      "id": "shop",
+      "displayName": "Shop",
+      "description": "The shop's environments, dev through prod.",
+      "ordered": true,
+      "environments": [
+        "run-shop-dev",
+        "run-shop-test",
+        "run-shop-prod"
+      ],
+      "worstStatus": "orphan",
+      "workloads": 3
+    },
+    {
+      "id": "unassigned",
+      "displayName": "Unassigned",
+      "description": "Expected environments that no pipeline lists.",
+      "ordered": false,
+      "environments": [
+        "run-sandbox"
+      ],
+      "worstStatus": "healthy",
+      "workloads": 0
+    }
+  ]
+}
