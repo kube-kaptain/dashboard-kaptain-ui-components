@@ -1,0 +1,435 @@
+{
+  "apiVersion": "kaptain.org/dashboard-grid/1.1",
+  "at": "2026-12-10T09:30:20Z",
+  "scope": {
+    "kind": "pipeline",
+    "id": "shop",
+    "displayName": "Shop",
+    "description": "The shop's environments, dev through prod.",
+    "ordered": true
+  },
+  "strategy": {
+    "id": "dodgy-first",
+    "displayName": "Dodgy above out of order",
+    "description": "Broken, then dodgy, then out of order, then changed.",
+    "bandFactor": 10,
+    "bands": [
+      {
+        "id": "changed",
+        "weight": 10
+      },
+      {
+        "id": "out-of-order",
+        "weight": 100
+      },
+      {
+        "id": "dodgy",
+        "weight": 1000
+      },
+      {
+        "id": "broken",
+        "weight": 10000
+      }
+    ]
+  },
+  "columns": [
+    {
+      "environment": "run-shop-dev",
+      "displayName": "Dev",
+      "cluster": "cluster-a",
+      "state": "reporting",
+      "version": "1.8.1",
+      "lastReportAt": "2026-12-10T09:30:02Z",
+      "deploy": {
+        "state": "stable",
+        "version": "1.8.1",
+        "phase": "postdeploy",
+        "startedAt": "2026-12-10T06:10:00Z",
+        "finishedVersion": "1.8.1",
+        "finishedAt": "2026-12-10T06:16:31Z"
+      },
+      "positionWeight": 1
+    },
+    {
+      "environment": "run-shop-test",
+      "displayName": "Test",
+      "cluster": "cluster-b",
+      "state": "reporting",
+      "version": "1.8.0",
+      "lastReportAt": "2026-12-10T09:30:00Z",
+      "deploy": {
+        "state": "stable",
+        "version": "1.8.0",
+        "finishedVersion": "1.8.0",
+        "finishedAt": "2026-12-09T14:09:40Z"
+      },
+      "positionWeight": 2
+    },
+    {
+      "environment": "run-shop-prod",
+      "displayName": "Prod",
+      "cluster": "cluster-c",
+      "state": "reporting",
+      "version": "1.7.6",
+      "lastReportAt": "2026-12-10T09:29:48Z",
+      "positionWeight": 4
+    }
+  ],
+  "units": [
+    {
+      "id": "orphans",
+      "kind": "orphan-set",
+      "name": "orphans",
+      "priority": 10000,
+      "priorityParts": {
+        "broken": 1
+      },
+      "cells": {
+        "run-shop-dev": {
+          "status": "orphan",
+          "workloads": {
+            "total": 1,
+            "healthy": 0
+          }
+        }
+      },
+      "workloads": [
+        {
+          "id": "orphans/Pod/debug-shell",
+          "kind": "Pod",
+          "name": "debug-shell",
+          "priority": 10000,
+          "priorityParts": {
+            "broken": 1
+          },
+          "cells": {
+            "run-shop-dev": {
+              "status": "orphan",
+              "pods": [
+                {
+                  "name": "debug-shell",
+                  "status": "orphan",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-12-10T07:44:02Z"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "shop-product",
+      "kind": "product",
+      "name": "shop",
+      "fullName": "shop-product",
+      "priority": 2040,
+      "priorityParts": {
+        "dodgy": 2,
+        "changed": 4
+      },
+      "cells": {
+        "run-shop-dev": {
+          "status": "healthy",
+          "version": "1.4.3",
+          "workloads": {
+            "total": 2,
+            "healthy": 2
+          }
+        },
+        "run-shop-test": {
+          "status": "unsettled",
+          "version": "1.4.3",
+          "workloads": {
+            "total": 2,
+            "healthy": 0
+          }
+        },
+        "run-shop-prod": {
+          "status": "upgrade-available",
+          "version": "1.4.2",
+          "relation": {
+            "status": "upgrade-available",
+            "environment": "run-shop-test",
+            "version": "1.4.3"
+          },
+          "workloads": {
+            "total": 2,
+            "healthy": 2
+          }
+        }
+      },
+      "workloads": [
+        {
+          "id": "shop-product/Deployment/shop-web",
+          "kind": "Deployment",
+          "name": "shop-web",
+          "path": "shop-product/shop-web/deployment.yaml",
+          "project": "shop-web",
+          "priority": 2040,
+          "priorityParts": {
+            "dodgy": 2,
+            "changed": 4
+          },
+          "cells": {
+            "run-shop-dev": {
+              "status": "healthy",
+              "version": "2.3.1",
+              "replicas": {
+                "desired": 1,
+                "ready": 1
+              },
+              "rolling": false,
+              "restarts": 0,
+              "pods": [
+                {
+                  "name": "shop-web-6b8c7d5f9c-k3j5h",
+                  "status": "healthy",
+                  "phase": "Running",
+                  "ready": true,
+                  "current": true,
+                  "restarts": 0,
+                  "startedAt": "2026-12-10T06:12:44Z",
+                  "version": "2.3.1",
+                  "resources": {
+                    "cpu": {
+                      "request": 100,
+                      "use": 12
+                    },
+                    "memory": {
+                      "request": 134217728,
+                      "limit": 268435456,
+                      "use": 98566144
+                    }
+                  }
+                }
+              ]
+            },
+            "run-shop-test": {
+              "status": "unsettled",
+              "version": "2.3.1",
+              "replicas": {
+                "desired": 2,
+                "ready": 2
+              },
+              "rolling": false,
+              "restarts": 4,
+              "services": [
+                {
+                  "name": "shop-web",
+                  "ports": [
+                    {
+                      "port": 80,
+                      "name": "http",
+                      "result": "connected"
+                    },
+                    {
+                      "port": 9090,
+                      "name": "metrics",
+                      "result": "connected"
+                    }
+                  ]
+                }
+              ],
+              "pods": [
+                {
+                  "name": "shop-web-7c9d5b6f4d-x2k8q",
+                  "status": "healthy",
+                  "phase": "Running",
+                  "ready": true,
+                  "current": true,
+                  "restarts": 0,
+                  "startedAt": "2026-12-09T14:05:03Z",
+                  "version": "2.3.1",
+                  "resources": {
+                    "cpu": {
+                      "request": 250,
+                      "limit": 1000,
+                      "use": 180
+                    },
+                    "memory": {
+                      "request": 268435456,
+                      "limit": 536870912,
+                      "use": 301989888
+                    },
+                    "disk": {
+                      "request": 104857600,
+                      "limit": 209715200
+                    }
+                  }
+                },
+                {
+                  "name": "shop-web-7c9d5b6f4d-m4t7z",
+                  "status": "unsettled",
+                  "phase": "Running",
+                  "ready": true,
+                  "current": true,
+                  "restarts": 4,
+                  "lastRestartAt": "2026-12-10T08:51:17Z",
+                  "startedAt": "2026-12-09T14:05:41Z",
+                  "version": "2.3.1",
+                  "resources": {
+                    "cpu": {
+                      "request": 250,
+                      "limit": 1000,
+                      "use": 95
+                    },
+                    "memory": {
+                      "request": 268435456,
+                      "limit": 536870912,
+                      "use": 214748364
+                    },
+                    "disk": {
+                      "request": 104857600,
+                      "limit": 209715200
+                    }
+                  }
+                }
+              ]
+            },
+            "run-shop-prod": {
+              "status": "upgrade-available",
+              "version": "2.3.0",
+              "relation": {
+                "status": "upgrade-available",
+                "environment": "run-shop-test",
+                "version": "2.3.1"
+              },
+              "replicas": {
+                "desired": 2,
+                "ready": 2
+              },
+              "rolling": false,
+              "restarts": 0,
+              "pods": [
+                {
+                  "name": "shop-web-5d7f9c8b6-w8e2r",
+                  "status": "healthy",
+                  "phase": "Running",
+                  "ready": true,
+                  "current": true,
+                  "restarts": 0,
+                  "startedAt": "2026-12-03T10:20:15Z",
+                  "version": "2.3.0"
+                },
+                {
+                  "name": "shop-web-5d7f9c8b6-n6c4v",
+                  "status": "healthy",
+                  "phase": "Running",
+                  "ready": true,
+                  "current": true,
+                  "restarts": 0,
+                  "startedAt": "2026-12-03T10:20:52Z",
+                  "version": "2.3.0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "shop-product/CronJob/shop-report",
+          "kind": "CronJob",
+          "name": "shop-report",
+          "path": "shop-product/shop-report/cronjob.yaml",
+          "project": "shop-report",
+          "priority": 2000,
+          "priorityParts": {
+            "dodgy": 2
+          },
+          "cells": {
+            "run-shop-dev": {
+              "status": "healthy",
+              "version": "1.0.7",
+              "runs": {
+                "completed": 1,
+                "failed": 0,
+                "running": 0
+              },
+              "pods": [
+                {
+                  "name": "shop-report-29422620-c9x4m",
+                  "status": "healthy",
+                  "phase": "Succeeded",
+                  "ready": false,
+                  "restarts": 0,
+                  "startedAt": "2026-12-10T09:00:02Z",
+                  "finishedAt": "2026-12-10T09:00:31Z",
+                  "version": "1.0.7",
+                  "job": "shop-report-29422620"
+                }
+              ]
+            },
+            "run-shop-test": {
+              "status": "unsettled",
+              "version": "1.0.7",
+              "runs": {
+                "completed": 2,
+                "failed": 1,
+                "running": 0
+              },
+              "pods": [
+                {
+                  "name": "shop-report-29422620-h7q2d",
+                  "status": "healthy",
+                  "phase": "Succeeded",
+                  "ready": false,
+                  "restarts": 0,
+                  "startedAt": "2026-12-10T09:00:01Z",
+                  "finishedAt": "2026-12-10T09:00:42Z",
+                  "version": "1.0.7",
+                  "job": "shop-report-29422620"
+                },
+                {
+                  "name": "shop-report-29422560-p5n8w",
+                  "status": "down",
+                  "phase": "Failed",
+                  "reason": "Error",
+                  "ready": false,
+                  "restarts": 0,
+                  "startedAt": "2026-12-10T08:00:01Z",
+                  "finishedAt": "2026-12-10T08:00:09Z",
+                  "version": "1.0.7",
+                  "job": "shop-report-29422560"
+                },
+                {
+                  "name": "shop-report-29422500-z3k6b",
+                  "status": "healthy",
+                  "phase": "Succeeded",
+                  "ready": false,
+                  "restarts": 0,
+                  "startedAt": "2026-12-10T07:00:01Z",
+                  "finishedAt": "2026-12-10T07:00:39Z",
+                  "version": "1.0.7",
+                  "job": "shop-report-29422500"
+                }
+              ]
+            },
+            "run-shop-prod": {
+              "status": "healthy",
+              "version": "1.0.7",
+              "runs": {
+                "completed": 0,
+                "failed": 0,
+                "running": 1
+              },
+              "pods": [
+                {
+                  "name": "shop-report-29422650-g2b7t",
+                  "status": "healthy",
+                  "phase": "Running",
+                  "ready": true,
+                  "restarts": 0,
+                  "startedAt": "2026-12-10T09:30:01Z",
+                  "version": "1.0.7",
+                  "job": "shop-report-29422650"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

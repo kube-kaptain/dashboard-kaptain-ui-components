@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
+//
+// The components drawn to markup, with no browser: enough to know they draw
+// what the grid holds and do not fall over.
+//
+// The fixtures are the full examples of spec-dashboard-kaptain-api, as JSON.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Dashboard } from '../src/Dashboard';
+import { Foot, Tabs, Toolbar } from '../src/components/Chrome';
+import { Detail } from '../src/components/Detail';
+import { Grid } from '../src/components/Grid';
+import { ConfigSheet, HelpSheet } from '../src/components/Sheets';
+import { TimeBar } from '../src/components/TimeBar';
+import { columnWidths, visibleRows } from '../src/rows';
+import type { RowsView } from '../src/rows';
+import { buildTable } from '../src/table';
+import type { DataCell, Table } from '../src/table';
+import type { Config, Grid as GridDocument, Overview } from '../src/types';
+import type { Selection } from '../src/view';
+import apiGridOutOfDateJson from './fixtures/api-grid-out-of-date.json';
+import apiGridJson from './fixtures/api-grid.json';
+import apiOverviewJson from './fixtures/api-overview.json';
+import configJson from './fixtures/config-full.json';
+import gridJson from './fixtures/grid-full.json';
+import overviewJson from './fixtures/overview-full.json';
+
+const grid = gridJson as unknown as GridDocument;
+const overview = overviewJson as unknown as Overview;
+const nothing = () => undefined;
+
+const VIEW: RowsView = {
+  mode: 'expanded',
+  sortKey: 'score',
+  sortDir: 1,
+  filter: '',
+  openWorkloads: {},
+  opened: {},
+  collapsed: {},
+};
+
+function drawGrid(table: Table, view: RowsView, selection: Selection | null = null): string {
+  const rows = visibleRows(table, view);
+  return renderToStaticMarkup(
+    <Grid
+      table={table}
+      rows={rows}
+      widths={columnWidths(table, rows, view.mode, {}, 1400)}
+      mode={view.mode}
+      sortKey={view.sortKey}
+      sortDir={view.sortDir}
+      selection={selection}
+      onSort={nothing}
+      onToggleUnit={nothing}
+      onToggleWorkload={nothing}
+      onSelect={nothing}
+      onResize={nothing}
+      onResizing={nothing}
+    />,
+  );
+}
+
+test('the grid draws every row, with versions and statuses', () => {
+  const html = drawGrid(buildTable(grid, overview.statuses), VIEW);
+  ['orphans', 'debug-shell', 'shop-web', 'shop-report', '2.3.1', '2.3.0', 'Unknown'].forEach((text) => {
+    assert.ok(html.indexOf(text) >= 0, text + ' is drawn');
+  });
+  assert.ok(html.indexOf('st-upgrade-available') >= 0);
+  assert.ok(html.indexOf('st-orphan') >= 0);
+  assert.ok(html.indexOf('is-empty') >= 0, 'a cell not declared is drawn empty');
+  assert.ok(html.indexOf('(×4)') >= 0, 'position weights head the columns');
+});
+
+test('an opened workload lists its pods under it', () => {
+  const table = buildTable(grid, overview.statuses);
+  const web = table.groups[1].workloads[0];
+  const html = drawGrid(table, { ...VIEW, openWorkloads: { [web.id]: true } });
+  (web.cells[1] as DataCell).pods.forEach((pod) => assert.ok(html.indexOf(pod.name) >= 0, pod.name + ' is drawn'));
+  assert.ok(html.indexOf('r-pod') >= 0);
+});
+
+test('an out-of-date column is drawn as one, not as cells', () => {
+  const stale = JSON.parse(JSON.stringify(grid)) as GridDocument;
+  stale.columns[2].state = 'out-of-date';
+  const html = drawGrid(buildTable(stale, overview.statuses), VIEW);
+  assert.ok(html.indexOf('out of date!') >= 0);
+  assert.ok(html.indexOf('is-out-of-date') >= 0);
+  assert.equal(html.indexOf('2.3.0'), -1, 'what the column last said is not shown');
+});
+
+test('nothing matching says so', () => {
+  const html = drawGrid(buildTable(grid, overview.statuses), { ...VIEW, filter: 'no such thing' });
+  assert.ok(html.indexOf('Nothing matches.') >= 0);
+});
+
+test('the detail speaks for a product, a workload and a pod', () => {
+  const table = buildTable(grid, overview.statuses);
+  const web = table.groups[1].workloads[0];
+  const pod = (web.cells[1] as DataCell).pods[0];
+  const base = { unit: 'shop-product', environment: 'run-shop-test' };
+  const product = renderToStaticMarkup(
+    <Detail table={table} selection={{ ...base, level: 'product', workload: null, pod: null }} onSelect={nothing} />,
+  );
+  assert.ok(product.indexOf('Workloads healthy') >= 0);
+  assert.ok(product.indexOf('shop-web') >= 0);
+  const workload = renderToStaticMarkup(
+    <Detail table={table} selection={{ ...base, level: 'workload', workload: web.id, pod: null }} onSelect={nothing} />,
+  );
+  assert.ok(workload.indexOf('Declared at') >= 0);
+  assert.ok(workload.indexOf(pod.name) >= 0);
+  assert.ok(workload.indexOf('Memory') >= 0);
+  const one = renderToStaticMarkup(
+    <Detail table={table} selection={{ ...base, level: 'workload', workload: web.id, pod: pod.name }} onSelect={nothing} />,
+  );
+  assert.ok(one.indexOf('this pod') >= 0);
+  const gone = renderToStaticMarkup(
+    <Detail table={table} selection={{ ...base, level: 'workload', workload: 'no/such/row', pod: null }} onSelect={nothing} />,
+  );
+  assert.ok(gone.indexOf('Nothing to show here') >= 0);
+});
+
+test('the tabs, toolbar and key draw from the overview and the grid', () => {
+  const table = buildTable(grid, overview.statuses);
+  const tabs = renderToStaticMarkup(
+    <Tabs overview={overview} tab="pipeline:shop" oneEnvironment={null} oneTable={null} onTab={nothing} />,
+  );
+  overview.pipelines.forEach((pipeline) => assert.ok(tabs.indexOf(pipeline.displayName) >= 0));
+  assert.ok(tabs.indexOf('Only') >= 0);
+  assert.ok(tabs.indexOf('st-out-of-date') >= 0, 'a tab with an out-of-date environment says so on its dot');
+  const toolbar = renderToStaticMarkup(
+    <Toolbar table={table} overview={overview} mode="expanded" onMode={nothing} strategy="dodgy-first" onStrategy={nothing} onHelp={nothing} />,
+  );
+  assert.ok(toolbar.indexOf('need a look') >= 0 || toolbar.indexOf('needs a look') >= 0);
+  assert.ok(toolbar.indexOf('Out of order above dodgy') >= 0);
+  const foot = renderToStaticMarkup(<Foot table={table} onConfig={nothing} />);
+  assert.ok(foot.indexOf('Not declared') >= 0);
+  assert.ok(foot.indexOf('Show pipeline configuration') >= 0);
+});
+
+test('the sheets and the time bar draw', () => {
+  const table = buildTable(grid, overview.statuses);
+  const help = renderToStaticMarkup(<HelpSheet table={table} strategies={overview.strategies} onClose={nothing} />);
+  assert.ok(help.indexOf('One row worked through') >= 0);
+  assert.ok(help.indexOf('10,000') >= 0);
+  const config = renderToStaticMarkup(
+    <ConfigSheet config={configJson as unknown as Config} error={null} format="yaml" onFormat={nothing} onClose={nothing} />,
+  );
+  assert.ok(config.indexOf('pipelines:') >= 0);
+  const bar = renderToStaticMarkup(<TimeBar spanHours={200} hoursAgo={6} onHours={nothing} tracking onTracking={nothing} />);
+  assert.ok(bar.indexOf('6 hours ago') >= 0);
+  assert.ok(bar.indexOf('1 week ago') >= 0);
+});
+
+// Not examples: what dashboard-kaptain-api itself answered when it was run
+// against a real database and given the agent's own test report.
+test('what the api really answers is drawn', () => {
+  const real = buildTable(apiGridJson as unknown as GridDocument, (apiOverviewJson as unknown as Overview).statuses);
+  const html = drawGrid(real, { ...VIEW, openWorkloads: { 'shop-product/Deployment/shop-web': true } });
+  ['orphans', 'stray', 'debug-shell', 'shop-web', 'shop-worker', 'shop-report', 'Missing', 'is-no-data'].forEach((text) => {
+    assert.ok(html.indexOf(text) >= 0, text + ' is drawn');
+  });
+  assert.ok(html.indexOf('shop-web-new-x2k8q') >= 0, 'an opened workload lists the pods the api gave');
+  const detail = renderToStaticMarkup(
+    <Detail
+      table={real}
+      selection={{ level: 'workload', unit: 'shop-product', workload: 'shop-product/Deployment/shop-web', environment: 'run-shop-test', pod: null }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(detail.indexOf('Pods ready') >= 0);
+  assert.equal(detail.indexOf('Nothing to show here'), -1);
+
+  const stale = buildTable(apiGridOutOfDateJson as unknown as GridDocument, (apiOverviewJson as unknown as Overview).statuses);
+  assert.equal(stale.groups.length, 0, 'an environment that is out of date adds no rows');
+  const empty = drawGrid(stale, VIEW);
+  assert.ok(empty.indexOf('out of date!') >= 0);
+  assert.ok(empty.indexOf('Nothing has been reported here.') >= 0);
+  assert.ok(empty.indexOf('is-out-of-date') >= 0, 'with no rows, the out-of-date column still wears its pattern');
+  assert.ok(empty.indexOf('is-no-data') >= 0, 'and a column that has never reported still wears its own');
+  assert.equal(empty.indexOf('st-silent'), -1, 'no cell of its own is drawn for a column that has never reported');
+
+  const tabs = renderToStaticMarkup(
+    <Tabs overview={apiOverviewJson as unknown as Overview} tab="pipeline:shop" oneEnvironment={null} oneTable={null} onTab={nothing} />,
+  );
+  assert.ok(tabs.indexOf('Unassigned') >= 0);
+});
+
+test('the dashboard draws before anything has been read', () => {
+  const never = () => new Promise<never>(nothing);
+  const html = renderToStaticMarkup(
+    <Dashboard
+      client={{ overview: never, pipelineGrid: never, environmentGrid: never, config: never }}
+      storageKey={null}
+      theme="dark"
+    />,
+  );
+  assert.ok(html.indexOf('Kaptain Dashboard') >= 0);
+  assert.ok(html.indexOf('data-theme="dark"') >= 0);
+  assert.ok(html.indexOf('Loading...') >= 0);
+});

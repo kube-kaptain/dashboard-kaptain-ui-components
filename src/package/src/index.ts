@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
+//
+// The Kaptain dashboard's UI as React components. Most hosts want only
+// Dashboard, and style.css beside it. The rest is here for a host that lays
+// the page out its own way.
+
+export { Dashboard } from './Dashboard';
+export type { DashboardProps } from './Dashboard';
+
+export { ApiError, createClient } from './client';
+export type { DashboardClient, Fetch, Moment } from './client';
+
+export { DEFAULT_VIEW, viewFromQuery, viewToQuery } from './view';
+export type { Selection, ThemeChoice, View } from './view';
+
+export { Foot, Masthead, Segmented, Tabs, Toolbar } from './components/Chrome';
+export { Detail } from './components/Detail';
+export { Grid } from './components/Grid';
+export { ConfigSheet, HelpSheet } from './components/Sheets';
+export { TimeBar } from './components/TimeBar';
+
+export { useDashboardData } from './useDashboardData';
+export type { DashboardData, DashboardQuery } from './useDashboardData';
+
+export { aggregate, buildTable, comparator, legendCounts, severity, stats, statusLabel, worstStatus } from './table';
+export type { Cell, Column, DataCell, Group, Row, Stats, Summary, Table } from './table';
+export { cellParts, columnWidths, visibleRows } from './rows';
+export type { ColumnWidth, Entry, Mode, RowsView } from './rows';
+export { toYaml } from './yaml';
+
+export type * from './types';

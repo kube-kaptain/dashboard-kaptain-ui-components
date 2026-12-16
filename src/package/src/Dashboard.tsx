@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
+//
+// The whole dashboard as one component: it reads the api, keeps what the
+// reader has chosen, and draws the page.
+//
+// It fills the height its container gives it. The grid takes what is left
+// between the bars and scrolls inside itself, so the bars never move.
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createClient } from './client';
+import type { DashboardClient, Fetch } from './client';
+import { Foot, Masthead, Tabs, Toolbar } from './components/Chrome';
+import { Detail } from './components/Detail';
+import { Grid } from './components/Grid';
+import { ConfigSheet, HelpSheet } from './components/Sheets';
+import type { ConfigFormat } from './components/Sheets';
+import { TimeBar } from './components/TimeBar';
+import defaultLogo from './kaptain-logo.png';
+import { columnWidths, visibleRows } from './rows';
+import type { Mode } from './rows';
+import { buildTable } from './table';
+import type { Config } from './types';
+import { useDashboardData } from './useDashboardData';
+import { DEFAULT_VIEW } from './view';
+import type { Selection, ThemeChoice, View } from './view';
+
+export interface DashboardProps {
+  /**
+   * Whatever comes before /api in the api's address. Empty when the api is
+   * served from the page's own origin.
+   */
+  apiBaseUrl?: string;
+  /** For a host that adds its own credentials to each request. */
+  fetch?: Fetch;
+  /** In place of the two above, for a host that reads the api its own way. */
+  client?: DashboardClient;
+  /**
+   * The heading. Null leaves the heading and logo out, for a host that has
+   * its own.
+   */
+  title?: string | null;
+  logoUrl?: string | null;
+  /**
+   * Set by a host that has its own light and dark setting. Left out, the
+   * reader chooses, and the choice is offered in the corner.
+   */
+  theme?: 'light' | 'dark';
+  /** Where to start: what a link said. Anything left out is as last used. */
+  initialView?: Partial<View>;
+  /** Called whenever what a link could say changes. */
+  onViewChange?: (view: View) => void;
+  /**
+   * The name under which choices are remembered in the browser. Null
+   * remembers nothing.
+   */
+  storageKey?: string | null;
+  /** How often now is read again. Zero never does. */
+  pollSeconds?: number;
+}
+
+// What is remembered from one visit to the next.
+interface Remembered {
+  tab?: string;
+  mode?: Mode;
+  strategy?: string | null;
+  sortKey?: string;
+  sortDir?: 1 | -1;
+  widths?: Record<string, number>;
+  configFormat?: ConfigFormat;
+  oneEnvironment?: string | null;
+  tracking?: boolean;
+  theme?: ThemeChoice;
+}
+
+function recall(storageKey: string | null): Remembered {
+  if (!storageKey || typeof window === 'undefined') return {};
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(storageKey) || '{}');
+    return saved && typeof saved === 'object' ? (saved as Remembered) : {};
+  } catch {
+    return {}; // a private window, or nothing saved
+  }
+}
+
+function remember(storageKey: string | null, value: Remembered): void {
+  if (!storageKey || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(value));
+  } catch {
+    // A private window: nothing to keep.
+  }
+}
+
+function toTimestamp(moment: number): string {
+  return new Date(Math.round(moment / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function systemPrefersDark(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+export function Dashboard(props: DashboardProps) {
+  const storageKey = props.storageKey === undefined ? 'dashboard-kaptain' : props.storageKey;
+  const pollSeconds = props.pollSeconds === undefined ? 15 : props.pollSeconds;
+  const client = useMemo(
+    () => props.client || createClient(props.apiBaseUrl || '', props.fetch),
+    [props.client, props.apiBaseUrl, props.fetch],
+  );
+
+  const saved = useMemo(() => recall(storageKey), [storageKey]);
+  const initial = props.initialView || {};
+
+  const [view, setView] = useState<View>(() => ({
+    ...DEFAULT_VIEW,
+    tab: saved.tab || '',
+    mode: saved.mode || DEFAULT_VIEW.mode,
+    strategy: saved.strategy || null,
+    sortKey: saved.sortKey || DEFAULT_VIEW.sortKey,
+    sortDir: saved.sortDir === -1 ? -1 : 1,
+    ...initial,
+  }));
+  // The moment shown, in milliseconds. Null is now. It follows the slider at
+  // once; the view's own moment follows a little behind, so the api is asked
+  // once the slider rests and not for every step along the way.
+  const [moment, setMoment] = useState<number | null>(() => (initial.at ? Date.parse(initial.at) : null));
+  const [widths, setWidths] = useState<Record<string, number>>(saved.widths || {});
+  const [configFormat, setConfigFormat] = useState<ConfigFormat>(saved.configFormat === 'json' ? 'json' : 'yaml');
+  const [oneEnvironment, setOneEnvironment] = useState<string | null>(saved.oneEnvironment || null);
+  // A link to a moment in the past should stay there.
+  const [tracking, setTracking] = useState<boolean>(initial.at ? false : saved.tracking !== false);
+  const [themeChoice, setThemeChoice] = useState<ThemeChoice>(saved.theme || 'auto');
+  const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
+
+  const [openWorkloads, setOpenWorkloads] = useState<Record<string, boolean>>({});
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
+  const [showConfig, setShowConfig] = useState(false);
+  const [config, setConfig] = useState<{ config: Config | null; error: string | null }>({ config: null, error: null });
+  const [resizing, setResizing] = useState(false);
+  const [available, setAvailable] = useState(1200);
+  const appRef = useRef<HTMLDivElement | null>(null);
+
+  const data = useDashboardData(client, {
+    tab: view.tab,
+    at: view.at,
+    strategy: view.strategy,
+    oneEnvironment,
+    pollSeconds,
+  });
+  const overview = data.overview;
+
+  // --- Keeping things in step ----------------------------------------------------
+
+  useEffect(() => {
+    remember(storageKey, {
+      tab: view.tab,
+      mode: view.mode,
+      strategy: view.strategy,
+      sortKey: view.sortKey,
+      sortDir: view.sortDir,
+      widths,
+      configFormat,
+      oneEnvironment,
+      tracking,
+      theme: themeChoice,
+    });
+  }, [storageKey, view.tab, view.mode, view.strategy, view.sortKey, view.sortDir, widths, configFormat, oneEnvironment, tracking, themeChoice]);
+
+  const onViewChange = useRef(props.onViewChange);
+  onViewChange.current = props.onViewChange;
+  useEffect(() => {
+    if (onViewChange.current) onViewChange.current(view);
+  }, [view]);
+
+  useEffect(() => {
+    const at = moment === null ? null : toTimestamp(moment);
+    if (at === null) {
+      setView((previous) => (previous.at === null ? previous : { ...previous, at: null }));
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setView((previous) => (previous.at === at ? previous : { ...previous, at }));
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [moment]);
+
+  // A tab nobody has chosen yet, or one that is no longer there, becomes the
+  // first there is.
+  useEffect(() => {
+    if (!overview) return;
+    const known =
+      overview.pipelines.some((pipeline) => 'pipeline:' + pipeline.id === view.tab) ||
+      overview.environments.some((environment) => 'environment:' + environment.name === view.tab);
+    if (known) return;
+    const first = overview.pipelines[0]
+      ? 'pipeline:' + overview.pipelines[0].id
+      : overview.environments[0]
+        ? 'environment:' + overview.environments[0].name
+        : '';
+    if (first !== view.tab) setView((previous) => ({ ...previous, tab: first }));
+  }, [overview, view.tab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const changed = () => setSystemDark(query.matches);
+    query.addEventListener('change', changed);
+    return () => query.removeEventListener('change', changed);
+  }, []);
+
+  useEffect(() => {
+    const element = appRef.current;
+    if (!element) return undefined;
+    setAvailable(element.clientWidth || 1200);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => setAvailable(element.clientWidth || 1200));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (showConfig) setShowConfig(false);
+      else if (showHelp) setShowHelp(false);
+      else if (selection) setSelection(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showConfig, showHelp, selection]);
+
+  useEffect(() => {
+    if (!showConfig) return undefined;
+    const controller = new AbortController();
+    setConfig({ config: null, error: null });
+    client.config(controller.signal).then(
+      (read) => setConfig({ config: read, error: null }),
+      (error) => {
+        if (!controller.signal.aborted) setConfig({ config: null, error: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [client, showConfig]);
+
+  // --- What is drawn -----------------------------------------------------------
+
+  const statuses = overview ? overview.statuses : undefined;
+  const table = useMemo(
+    () => (data.grid && data.gridTab === view.tab ? buildTable(data.grid, statuses) : null),
+    [data.grid, data.gridTab, view.tab, statuses],
+  );
+  const oneTable = useMemo(() => (data.oneGrid ? buildTable(data.oneGrid, statuses) : null), [data.oneGrid, statuses]);
+
+  const rows = useMemo(
+    () =>
+      table
+        ? visibleRows(table, {
+            mode: view.mode,
+            sortKey: view.sortKey,
+            sortDir: view.sortDir,
+            filter: view.filter,
+            openWorkloads,
+            opened,
+            collapsed,
+          })
+        : [],
+    [table, view.mode, view.sortKey, view.sortDir, view.filter, openWorkloads, opened, collapsed],
+  );
+  const columns = useMemo(
+    () => (table ? columnWidths(table, rows, view.mode, widths, available) : []),
+    [table, rows, view.mode, widths, available],
+  );
+
+  const latestMs = overview ? Date.parse(overview.history.latest) : Date.now();
+  const earliestMs = overview && overview.history.earliest ? Date.parse(overview.history.earliest) : latestMs;
+  const spanHours = Math.max(0, (latestMs - earliestMs) / 3600000);
+  const hoursAgo = moment === null ? 0 : Math.max(0, (latestMs - moment) / 3600000);
+
+  const theme = props.theme || (themeChoice === 'auto' ? (systemDark ? 'dark' : 'light') : themeChoice);
+  const title = props.title === undefined ? 'Kaptain Dashboard' : props.title;
+  const logoUrl = props.logoUrl === undefined ? defaultLogo : props.logoUrl;
+
+  function change(part: Partial<View>) {
+    setView((previous) => ({ ...previous, ...part }));
+  }
+
+  function pickTab(tab: string) {
+    if (tab.indexOf('environment:') === 0) setOneEnvironment(tab.slice(12));
+    setSelection(null);
+    change({ tab });
+  }
+
+  function sortBy(key: string) {
+    if (view.sortKey === key) change({ sortDir: view.sortDir === 1 ? -1 : 1 });
+    else change({ sortKey: key, sortDir: 1 });
+  }
+
+  function toggleUnit(unitId: string) {
+    if (view.mode === 'expanded') setCollapsed((previous) => ({ ...previous, [unitId]: !previous[unitId] }));
+    else setOpened((previous) => ({ ...previous, [unitId]: !previous[unitId] }));
+  }
+
+  // Choosing what is already chosen closes the detail.
+  function select(next: Selection) {
+    const same =
+      selection !== null &&
+      selection.level === next.level &&
+      selection.unit === next.unit &&
+      selection.workload === next.workload &&
+      selection.environment === next.environment &&
+      selection.pod === next.pod;
+    setSelection(same ? null : next);
+  }
+
+  function resize(key: string, width: number | null) {
+    setWidths((previous) => {
+      const next = { ...previous };
+      if (width === null) delete next[key];
+      else next[key] = width;
+      return next;
+    });
+  }
+
+  function showHours(hours: number) {
+    setMoment(hours <= 0 ? null : latestMs - hours * 3600000);
+  }
+
+  return (
+    <div className={'dk-root' + (resizing ? ' is-resizing' : '')} data-theme={theme}>
+      <div className="dk-app" ref={appRef}>
+        <Masthead
+          title={title}
+          logoUrl={logoUrl}
+          filter={view.filter}
+          onFilter={(filter) => change({ filter })}
+          theme={props.theme ? null : themeChoice}
+          onTheme={setThemeChoice}
+        />
+
+        {data.error ? (
+          <div className="errors" role="alert">
+            <p>{data.error}</p>
+            {overview ? <p>What is shown is what was last read.</p> : null}
+          </div>
+        ) : null}
+
+        {overview ? (
+          <>
+            <Tabs overview={overview} tab={view.tab} oneEnvironment={oneEnvironment} oneTable={oneTable} onTab={pickTab} />
+            <Toolbar
+              table={table}
+              overview={overview}
+              mode={view.mode}
+              onMode={(mode) => {
+                setSelection(null);
+                change({ mode });
+              }}
+              strategy={table ? table.strategy.id : overview.strategy}
+              onStrategy={(strategy) => change({ strategy })}
+              onHelp={() => setShowHelp(true)}
+            />
+            <main className="stage">
+              <div className="grid-wrap">
+                {table ? (
+                  <Grid
+                    table={table}
+                    rows={rows}
+                    widths={columns}
+                    mode={view.mode}
+                    sortKey={view.sortKey}
+                    sortDir={view.sortDir}
+                    selection={selection}
+                    onSort={sortBy}
+                    onToggleUnit={toggleUnit}
+                    onToggleWorkload={(rowId) => setOpenWorkloads((previous) => ({ ...previous, [rowId]: !previous[rowId] }))}
+                    onSelect={select}
+                    onResize={resize}
+                    onResizing={setResizing}
+                  />
+                ) : (
+                  <p className="loading">{overview.pipelines.length === 0 && overview.environments.length === 0 ? 'No environments are configured.' : 'Loading...'}</p>
+                )}
+              </div>
+            </main>
+            {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
+            <Foot table={table} onConfig={() => setShowConfig(true)} />
+          </>
+        ) : data.error ? null : (
+          <p className="loading">Loading...</p>
+        )}
+
+        {showConfig ? (
+          <ConfigSheet
+            config={config.config}
+            error={config.error}
+            format={configFormat}
+            onFormat={setConfigFormat}
+            onClose={() => setShowConfig(false)}
+          />
+        ) : null}
+        {showHelp && table && overview ? (
+          <HelpSheet table={table} strategies={overview.strategies} onClose={() => setShowHelp(false)} />
+        ) : null}
+      </div>
+
+      {overview ? (
+        <TimeBar spanHours={spanHours} hoursAgo={hoursAgo} onHours={showHours} tracking={tracking} onTracking={setTracking} />
+      ) : null}
+    </div>
+  );
+}

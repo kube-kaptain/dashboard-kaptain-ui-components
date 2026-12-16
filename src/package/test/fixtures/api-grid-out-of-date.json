@@ -1,0 +1,60 @@
+{
+  "apiVersion": "kaptain.org/dashboard-grid/1.1",
+  "at": "2026-12-10T09:42:00Z",
+  "scope": {
+    "kind": "pipeline",
+    "id": "shop",
+    "displayName": "Shop",
+    "description": "The shop's environments, dev through prod.",
+    "ordered": true
+  },
+  "strategy": {
+    "id": "dodgy-first",
+    "displayName": "Dodgy above out of order",
+    "bandFactor": 10.0,
+    "bands": [
+      {
+        "id": "changed",
+        "weight": 10.0
+      },
+      {
+        "id": "out-of-order",
+        "weight": 100.0
+      },
+      {
+        "id": "dodgy",
+        "weight": 1000.0
+      },
+      {
+        "id": "broken",
+        "weight": 10000.0
+      }
+    ]
+  },
+  "columns": [
+    {
+      "environment": "run-shop-dev",
+      "displayName": "Dev",
+      "cluster": "cluster-a",
+      "state": "no-data",
+      "positionWeight": 1.0
+    },
+    {
+      "environment": "run-shop-test",
+      "displayName": "Test",
+      "cluster": "cluster-b",
+      "state": "out-of-date",
+      "version": "1.8.0",
+      "lastReportAt": "2026-12-10T09:32:00Z",
+      "positionWeight": 2.0
+    },
+    {
+      "environment": "run-shop-prod",
+      "displayName": "Prod",
+      "cluster": "cluster-c",
+      "state": "no-data",
+      "positionWeight": 4.0
+    }
+  ],
+  "units": []
+}

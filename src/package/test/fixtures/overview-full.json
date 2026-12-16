@@ -1,0 +1,173 @@
+{
+  "apiVersion": "kaptain.org/dashboard-overview/1.1",
+  "at": "2026-12-10T09:30:20Z",
+  "history": {
+    "earliest": "2026-11-19T00:00:00Z",
+    "latest": "2026-12-10T09:30:20Z"
+  },
+  "strategy": "dodgy-first",
+  "strategies": [
+    {
+      "id": "dodgy-first",
+      "displayName": "Dodgy above out of order",
+      "description": "Broken, then dodgy, then out of order, then changed.",
+      "default": true
+    },
+    {
+      "id": "order-first",
+      "displayName": "Out of order above dodgy",
+      "description": "Broken, then out of order, then dodgy, then changed."
+    }
+  ],
+  "statuses": [
+    {
+      "id": "orphan",
+      "band": "broken"
+    },
+    {
+      "id": "missing",
+      "band": "broken"
+    },
+    {
+      "id": "down",
+      "band": "broken"
+    },
+    {
+      "id": "not-reachable",
+      "band": "broken"
+    },
+    {
+      "id": "unsettled",
+      "band": "dodgy"
+    },
+    {
+      "id": "environment-skipped",
+      "band": "out-of-order"
+    },
+    {
+      "id": "upgrade-available",
+      "band": "changed"
+    },
+    {
+      "id": "healthy",
+      "band": "none"
+    }
+  ],
+  "environments": [
+    {
+      "name": "run-shop-dev",
+      "displayName": "Dev",
+      "cluster": "cluster-a",
+      "state": "reporting",
+      "version": "1.8.1",
+      "deploying": true,
+      "lastReportAt": "2026-12-10T09:30:02Z"
+    },
+    {
+      "name": "run-shop-test",
+      "displayName": "Test",
+      "cluster": "cluster-b",
+      "state": "reporting",
+      "version": "1.8.0",
+      "deploying": false,
+      "lastReportAt": "2026-12-10T09:30:00Z"
+    },
+    {
+      "name": "run-shop-prod",
+      "displayName": "Prod",
+      "cluster": "cluster-c",
+      "state": "reporting",
+      "version": "1.7.6",
+      "deploying": false,
+      "lastReportAt": "2026-12-10T09:29:48Z"
+    },
+    {
+      "name": "run-platform-a",
+      "displayName": "Platform A",
+      "cluster": "cluster-a",
+      "state": "reporting",
+      "version": "2.0.3",
+      "lastReportAt": "2026-12-10T09:30:11Z"
+    },
+    {
+      "name": "run-platform-b",
+      "displayName": "Platform B",
+      "cluster": "cluster-b",
+      "state": "out-of-date",
+      "version": "2.0.3",
+      "lastReportAt": "2026-12-10T08:12:30Z"
+    },
+    {
+      "name": "run-platform-c",
+      "displayName": "Platform C",
+      "cluster": "cluster-c",
+      "state": "reporting",
+      "version": "2.0.3",
+      "lastReportAt": "2026-12-10T09:30:05Z"
+    },
+    {
+      "name": "run-tools",
+      "displayName": "run-tools",
+      "cluster": "cluster-c",
+      "state": "no-data"
+    },
+    {
+      "name": "run-sandbox",
+      "displayName": "Sandbox",
+      "cluster": "cluster-a",
+      "state": "reporting",
+      "version": "1.0.2",
+      "lastReportAt": "2026-12-10T09:29:55Z"
+    }
+  ],
+  "pipelines": [
+    {
+      "id": "shop",
+      "displayName": "Shop",
+      "description": "The shop's environments, dev through prod.",
+      "ordered": true,
+      "environments": [
+        "run-shop-dev",
+        "run-shop-test",
+        "run-shop-prod"
+      ],
+      "worstStatus": "orphan",
+      "workloads": 6
+    },
+    {
+      "id": "platform",
+      "displayName": "Run platforms",
+      "description": "One run platform per cluster.",
+      "ordered": true,
+      "environments": [
+        "run-platform-a",
+        "run-platform-b",
+        "run-platform-c"
+      ],
+      "worstStatus": "unsettled",
+      "workloads": 14
+    },
+    {
+      "id": "tools",
+      "displayName": "Tools",
+      "description": "The tools environment. A pipeline of one.",
+      "ordered": true,
+      "environments": [
+        "run-tools"
+      ],
+      "worstStatus": "healthy",
+      "workloads": 0
+    },
+    {
+      "id": "unassigned",
+      "displayName": "Unassigned",
+      "description": "Expected environments that no pipeline lists.",
+      "ordered": false,
+      "environments": [
+        "run-sandbox"
+      ],
+      "worstStatus": "healthy",
+      "workloads": 2
+    }
+  ]
+}
