@@ -74,6 +74,15 @@ test('the grid draws every row, with versions and statuses', () => {
   assert.ok(html.indexOf('(×4)') >= 0, 'position weights head the columns');
 });
 
+test('a column says what its cluster is within, where the api gives it', () => {
+  const columns = grid.columns.map((column, index) => (index === 0 ? { ...column, clusterParent: 'prod-main' } : column));
+  const html = drawGrid(buildTable({ ...grid, columns }, overview.statuses), VIEW);
+  const [first, second] = grid.columns;
+  assert.ok(html.indexOf(first.environment + ', in cluster ' + first.cluster + ' within prod-main') >= 0);
+  assert.ok(html.indexOf(second.environment + ', in cluster ' + second.cluster) >= 0);
+  assert.equal(html.indexOf(second.environment + ', in cluster ' + second.cluster + ' within'), -1);
+});
+
 test('an opened workload lists its pods under it', () => {
   const table = buildTable(grid, overview.statuses);
   const web = table.groups[1].workloads[0];

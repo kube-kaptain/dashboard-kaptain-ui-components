@@ -387,6 +387,7 @@ export function Grid(props: GridProps) {
               title={
                 column.name +
                 (column.cluster ? ', in cluster ' + column.cluster : '') +
+                (column.cluster && column.clusterParent ? ' within ' + column.clusterParent : '') +
                 (column.state === 'out-of-date' ? '. ' + outOfDateTitle(column) : '')
               }
             >

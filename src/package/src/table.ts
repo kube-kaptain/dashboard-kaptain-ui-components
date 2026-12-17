@@ -53,6 +53,8 @@ export interface Column {
   name: string;
   label: string;
   cluster: string;
+  // Empty where the config does not say.
+  clusterParent: string;
   state: EnvironmentState;
   weight: number;
   version?: string;
@@ -168,6 +170,7 @@ export function buildTable(grid: Grid, statuses?: Overview['statuses']): Table {
     name: column.environment,
     label: column.displayName || column.environment,
     cluster: column.cluster || '',
+    clusterParent: column.clusterParent || '',
     state: column.state,
     weight: column.positionWeight,
     version: column.version,

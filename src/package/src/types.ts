@@ -30,6 +30,8 @@ export interface OverviewEnvironment {
   name: string;
   displayName: string;
   cluster: string;
+  // What the cluster is within, if the config says: an account, a project.
+  clusterParent?: string;
   state: EnvironmentState;
   version?: string;
   deploying?: boolean;
@@ -72,6 +74,8 @@ export interface GridColumn {
   environment: string;
   displayName: string;
   cluster: string;
+  // What the cluster is within, if the config says: an account, a project.
+  clusterParent?: string;
   state: EnvironmentState;
   version?: string;
   lastReportAt?: string;
