@@ -148,7 +148,7 @@ export function rowText(row: Row): string {
 
 // The same for a pod's row.
 export function podText(pod: Pod, at: Date): string {
-  return [pod.name, 'Pod', pod.version || 'Unknown', podSaid(pod, at), podPhase(pod)].join('\n').toLowerCase();
+  return [pod.name, 'Pod', pod.version || 'Version unknown', podSaid(pod, at), podPhase(pod)].join('\n').toLowerCase();
 }
 
 // --- Rows --------------------------------------------------------------------

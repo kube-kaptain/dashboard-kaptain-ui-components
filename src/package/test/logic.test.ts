@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { ApiError, SignedOutError, createClient } from '../src/client';
 import type { Fetch } from '../src/client';
 import { compareVersions, formatCpu, formatHours, formatSize, timeSaid } from '../src/format';
-import { cellParts, columnWidths, podSaid, rowText, visibleRows } from '../src/rows';
+import { cellParts, columnWidths, podSaid, podText, rowText, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
 import type { DataCell } from '../src/table';
@@ -114,6 +114,13 @@ test('a cell prints a version and a note that fits its state', () => {
   assert.match(cellParts(report, report.cells[0] as DataCell).sub, /^\d+\/\d+$/);
   assert.equal(cellParts(orphan, orphan.cells[0] as DataCell).text, 'Unknown');
   assert.ok(rowText(web).indexOf('2.3.0') >= 0);
+  // A pod with no version says it is the version that is not known, so it
+  // is not read as the pod's state.
+  const pod = (web.cells[1] as DataCell).pods[0];
+  const bare = { ...pod };
+  delete bare.version;
+  assert.ok(podText(bare, table.at).indexOf('version unknown') >= 0);
+  assert.equal(podText({ ...pod, version: '2.3.1' }, table.at).indexOf('version unknown'), -1);
 });
 
 test('severity follows the bands of the rule in use', () => {
