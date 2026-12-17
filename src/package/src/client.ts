@@ -19,7 +19,10 @@ export interface DashboardClient {
   config(signal?: AbortSignal): Promise<Config>;
 }
 
-export type Fetch = (input: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<Response>;
+export type Fetch = (
+  input: string,
+  init?: { signal?: AbortSignal; headers?: Record<string, string>; redirect?: 'manual' },
+) => Promise<Response>;
 
 // A request the api answered with something other than success.
 export class ApiError extends Error {
@@ -29,6 +32,24 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
   }
+}
+
+// Whatever stands in front of the api has stopped letting the reader in:
+// the sign-in has run out. It says so with a 401, or by sending the request
+// to its sign-in page. The api itself never answers with a redirect, so one
+// can only be that, and it is never followed: a sign-in page is for a
+// person, and following it gets a script nowhere.
+export class SignedOutError extends Error {
+  constructor() {
+    super('Signed out. Reload the page to sign in again.');
+    this.name = 'SignedOutError';
+  }
+}
+
+function saysSignedOut(response: Response): boolean {
+  // A redirect that was not followed comes back in a browser as an opaque
+  // answer with no status, and elsewhere as the redirect itself.
+  return response.type === 'opaqueredirect' || response.status === 401 || (response.status >= 300 && response.status < 400);
 }
 
 function query(moment?: Moment): string {
@@ -46,7 +67,8 @@ export function createClient(baseUrl: string = '', fetchImpl?: Fetch): Dashboard
   const doFetch: Fetch = fetchImpl || ((input, init) => fetch(input, init));
 
   async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-    const response = await doFetch(root + path, { signal, headers: { Accept: 'application/json' } });
+    const response = await doFetch(root + path, { signal, headers: { Accept: 'application/json' }, redirect: 'manual' });
+    if (saysSignedOut(response)) throw new SignedOutError();
     if (!response.ok) {
       let said = '';
       try {

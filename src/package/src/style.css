@@ -192,6 +192,7 @@
     background: color-mix(in srgb, var(--st-broken) 14%, var(--surface));
   }
   .errors p { margin: 2px 0; }
+  .errors button { padding: 0; background: none; border: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
   /* --- Tabs ----------------------------------------------------------------- */
 

@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from './client';
 import type { DashboardClient, Fetch } from './client';
-import { Foot, Masthead, Tabs, Toolbar } from './components/Chrome';
+import { Foot, Masthead, SignedOut, Tabs, Toolbar } from './components/Chrome';
 import { Detail } from './components/Detail';
 import { Grid } from './components/Grid';
 import { ConfigSheet, HelpSheet } from './components/Sheets';
@@ -340,7 +340,9 @@ export function Dashboard(props: DashboardProps) {
           onTheme={setThemeChoice}
         />
 
-        {data.error ? (
+        {data.signedOut ? (
+          <SignedOut stale={overview !== null} />
+        ) : data.error ? (
           <div className="errors" role="alert">
             <p>{data.error}</p>
             {overview ? <p>What is shown is what was last read.</p> : null}
@@ -388,7 +390,7 @@ export function Dashboard(props: DashboardProps) {
             {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
             <Foot table={table} onConfig={() => setShowConfig(true)} />
           </>
-        ) : data.error ? null : (
+        ) : data.error || data.signedOut ? null : (
           <p className="loading">Loading...</p>
         )}
 

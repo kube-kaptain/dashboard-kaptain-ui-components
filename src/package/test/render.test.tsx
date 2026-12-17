@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Dashboard } from '../src/Dashboard';
-import { Foot, Tabs, Toolbar } from '../src/components/Chrome';
+import { Foot, SignedOut, Tabs, Toolbar } from '../src/components/Chrome';
 import { Detail } from '../src/components/Detail';
 import { Grid } from '../src/components/Grid';
 import { ConfigSheet, HelpSheet } from '../src/components/Sheets';
@@ -213,4 +213,13 @@ test('the dashboard draws before anything has been read', () => {
   assert.ok(html.indexOf('Kaptain Dashboard') >= 0);
   assert.ok(html.indexOf('data-theme="dark"') >= 0);
   assert.ok(html.indexOf('Loading...') >= 0);
+});
+
+test('being signed out is said, with a way back in', () => {
+  const stale = renderToStaticMarkup(<SignedOut stale />);
+  assert.ok(stale.indexOf('Signed out.') >= 0);
+  assert.ok(stale.indexOf('Reload to sign in again</button>') >= 0);
+  assert.ok(stale.indexOf('What is shown is what was last read.') >= 0);
+  const empty = renderToStaticMarkup(<SignedOut stale={false} />);
+  assert.equal(empty.indexOf('What is shown is what was last read.'), -1, 'with nothing read yet there is nothing stale to mention');
 });

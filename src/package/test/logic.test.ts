@@ -7,6 +7,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ApiError, SignedOutError, createClient } from '../src/client';
+import type { Fetch } from '../src/client';
 import { compareVersions, formatCpu, formatHours, formatSize, timeSaid } from '../src/format';
 import { cellParts, columnWidths, podSaid, rowText, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
@@ -222,4 +224,26 @@ test('the config is written as YAML a parser would read back the same', () => {
     text,
     ['name: shop', '"on": "yes"', 'count: 3', 'empty: []', 'list:', '  - id: a', '    tags:', '      - x', '      - "y"', '  - plain', 'note: "a: b"', ''].join('\n'),
   );
+});
+
+test('a 401 and a redirect both say the reader is signed out', async () => {
+  const asked: (string | undefined)[] = [];
+  const answering = (response: object): Fetch => (_input, init) => {
+    asked.push(init && init.redirect);
+    return Promise.resolve(response as Response);
+  };
+  await assert.rejects(createClient('', answering({ ok: false, status: 401, type: 'basic' })).overview(), SignedOutError);
+  // What a browser gives for a redirect it was told not to follow.
+  await assert.rejects(createClient('', answering({ ok: false, status: 0, type: 'opaqueredirect' })).overview(), SignedOutError);
+  // And what anything that is not a browser gives for the same.
+  await assert.rejects(createClient('', answering({ ok: false, status: 302, type: 'basic' })).overview(), SignedOutError);
+  assert.deepEqual(asked, ['manual', 'manual', 'manual'], 'every request is made so that a redirect is not followed');
+
+  // Anything else that is not success is still the api's own failure.
+  await assert.rejects(
+    createClient('', answering({ ok: false, status: 503, type: 'basic', text: () => Promise.resolve('down') })).overview(),
+    (error: unknown) => error instanceof ApiError && error.status === 503,
+  );
+  const read = await createClient('', answering({ ok: true, status: 200, type: 'basic', json: () => Promise.resolve(overview) })).overview();
+  assert.equal(read.apiVersion, overview.apiVersion);
 });

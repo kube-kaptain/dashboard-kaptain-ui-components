@@ -73,6 +73,24 @@ export function Masthead(props: {
   );
 }
 
+// --- Signed out --------------------------------------------------------------
+
+// The sign-in in front of the api has run out, and reading has stopped.
+// Loading the page afresh is what gets a person sent to sign in again.
+export function SignedOut(props: { stale: boolean }) {
+  return (
+    <div className="errors" role="alert">
+      <p>
+        Signed out.{' '}
+        <button type="button" onClick={() => window.location.reload()}>
+          Reload to sign in again
+        </button>
+      </p>
+      {props.stale ? <p>What is shown is what was last read.</p> : null}
+    </div>
+  );
+}
+
 // --- Tabs --------------------------------------------------------------------
 
 function Dot(props: { status: string; title: string }) {
