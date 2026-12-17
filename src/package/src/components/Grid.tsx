@@ -264,7 +264,7 @@ export function Grid(props: GridProps) {
                       props.onSelect({ level: 'workload', unit: row.unitId, workload: row.id, environment: column.name, pod: pod.name })
                     }
                   >
-                    <span className="txt">{pod.version || 'Unknown'}</span>
+                    <span className="txt">{pod.version || 'Version unknown'}</span>
                     <span className="sub">{podSaid(pod, table.at)}</span>
                   </button>
                 </td>
@@ -387,6 +387,7 @@ export function Grid(props: GridProps) {
               title={
                 column.name +
                 (column.cluster ? ', in cluster ' + column.cluster : '') +
+                (column.cluster && column.clusterParent ? ' within ' + column.clusterParent : '') +
                 (column.state === 'out-of-date' ? '. ' + outOfDateTitle(column) : '')
               }
             >

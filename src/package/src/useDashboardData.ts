@@ -5,6 +5,7 @@
 // the moment shown is now.
 
 import { useEffect, useRef, useState } from 'react';
+import { SignedOutError } from './client';
 import type { DashboardClient } from './client';
 import type { Grid, Overview } from './types';
 
@@ -19,6 +20,9 @@ export interface DashboardData {
   oneGrid: Grid | null;
   oneEnvironment: string;
   error: string | null;
+  // The sign-in in front of the api has run out. Nothing is read again
+  // until the page is loaded afresh, or something else is asked for.
+  signedOut: boolean;
 }
 
 export interface DashboardQuery {
@@ -45,6 +49,7 @@ export function useDashboardData(client: DashboardClient, query: DashboardQuery)
     oneGrid: null,
     oneEnvironment: '',
     error: null,
+    signedOut: false,
   });
   const [tick, setTick] = useState(0);
   const { tab, at, strategy, oneEnvironment, pollSeconds } = query;
@@ -62,7 +67,7 @@ export function useDashboardData(client: DashboardClient, query: DashboardQuery)
       try {
         const overview = await client.overview(moment, signal);
         if (signal.aborted) return;
-        setData((previous) => ({ ...previous, overview, error: null }));
+        setData((previous) => ({ ...previous, overview, error: null, signedOut: false }));
         if (asked.tab) {
           // Until one is chosen, the "Only" tab offers the first environment.
           const known = overview.environments.map((environment) => environment.name);
@@ -85,6 +90,12 @@ export function useDashboardData(client: DashboardClient, query: DashboardQuery)
         }
       } catch (error) {
         if (signal.aborted) return;
+        if (error instanceof SignedOutError) {
+          // Reading again would only be turned away again, and where the
+          // answer is a redirect, each one leaves more cookies behind.
+          setData((previous) => ({ ...previous, error: null, signedOut: true }));
+          return;
+        }
         setData((previous) => ({ ...previous, error: error instanceof Error ? error.message : String(error) }));
       }
       // Now moves on, so it is read again. A moment in the past stays as it was.

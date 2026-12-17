@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Dashboard } from '../src/Dashboard';
-import { Foot, Tabs, Toolbar } from '../src/components/Chrome';
+import { Foot, SignedOut, Tabs, Toolbar } from '../src/components/Chrome';
 import { Detail } from '../src/components/Detail';
 import { Grid } from '../src/components/Grid';
 import { ConfigSheet, HelpSheet } from '../src/components/Sheets';
@@ -72,6 +72,15 @@ test('the grid draws every row, with versions and statuses', () => {
   assert.ok(html.indexOf('st-orphan') >= 0);
   assert.ok(html.indexOf('is-empty') >= 0, 'a cell not declared is drawn empty');
   assert.ok(html.indexOf('(×4)') >= 0, 'position weights head the columns');
+});
+
+test('a column says what its cluster is within, where the api gives it', () => {
+  const columns = grid.columns.map((column, index) => (index === 0 ? { ...column, clusterParent: 'prod-main' } : column));
+  const html = drawGrid(buildTable({ ...grid, columns }, overview.statuses), VIEW);
+  const [first, second] = grid.columns;
+  assert.ok(html.indexOf(first.environment + ', in cluster ' + first.cluster + ' within prod-main') >= 0);
+  assert.ok(html.indexOf(second.environment + ', in cluster ' + second.cluster) >= 0);
+  assert.equal(html.indexOf(second.environment + ', in cluster ' + second.cluster + ' within'), -1);
 });
 
 test('an opened workload lists its pods under it', () => {
@@ -186,6 +195,10 @@ test('what the api really answers is drawn', () => {
     <Tabs overview={apiOverviewJson as unknown as Overview} tab="pipeline:shop" oneEnvironment={null} oneTable={null} onTab={nothing} />,
   );
   assert.ok(tabs.indexOf('Unassigned') >= 0);
+  // The api calls the Unassigned tab healthy, since nothing on it is wrong.
+  // Its one environment has never reported, so its dot is grey, not green.
+  assert.ok(tabs.indexOf('title="No data"') >= 0, 'a tab where nothing has reported says so on its dot');
+  assert.equal(tabs.indexOf('st-healthy'), -1, 'and is not painted healthy');
 });
 
 test('the dashboard draws before anything has been read', () => {
@@ -200,4 +213,13 @@ test('the dashboard draws before anything has been read', () => {
   assert.ok(html.indexOf('Kaptain Dashboard') >= 0);
   assert.ok(html.indexOf('data-theme="dark"') >= 0);
   assert.ok(html.indexOf('Loading...') >= 0);
+});
+
+test('being signed out is said, with a way back in', () => {
+  const stale = renderToStaticMarkup(<SignedOut stale />);
+  assert.ok(stale.indexOf('Signed out.') >= 0);
+  assert.ok(stale.indexOf('Reload to sign in again</button>') >= 0);
+  assert.ok(stale.indexOf('What is shown is what was last read.') >= 0);
+  const empty = renderToStaticMarkup(<SignedOut stale={false} />);
+  assert.equal(empty.indexOf('What is shown is what was last read.'), -1, 'with nothing read yet there is nothing stale to mention');
 });
