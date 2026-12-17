@@ -186,6 +186,10 @@ test('what the api really answers is drawn', () => {
     <Tabs overview={apiOverviewJson as unknown as Overview} tab="pipeline:shop" oneEnvironment={null} oneTable={null} onTab={nothing} />,
   );
   assert.ok(tabs.indexOf('Unassigned') >= 0);
+  // The api calls the Unassigned tab healthy, since nothing on it is wrong.
+  // Its one environment has never reported, so its dot is grey, not green.
+  assert.ok(tabs.indexOf('title="No data"') >= 0, 'a tab where nothing has reported says so on its dot');
+  assert.equal(tabs.indexOf('st-healthy'), -1, 'and is not painted healthy');
 });
 
 test('the dashboard draws before anything has been read', () => {

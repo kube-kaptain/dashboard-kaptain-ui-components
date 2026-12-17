@@ -80,11 +80,17 @@ function Dot(props: { status: string; title: string }) {
 }
 
 // The dot on a tab: its worst status. An environment that is out of date
-// comes before any status, since no cell can speak for it.
+// comes before any status, since no cell can speak for it. A tab where no
+// environment has ever reported is grey: with nothing there, nothing is
+// wrong, and the worst status alone would paint it healthy.
 function tabDot(environments: OverviewEnvironment[], names: string[], worst: Status | null): ReactNode {
-  const quiet = environments.filter((environment) => names.indexOf(environment.name) >= 0 && environment.state === 'out-of-date');
+  const shown = environments.filter((environment) => names.indexOf(environment.name) >= 0);
+  const quiet = shown.filter((environment) => environment.state === 'out-of-date');
   if (quiet.length > 0) {
     return <Dot status="out-of-date" title={'Out of date: ' + quiet.map((environment) => environment.displayName).join(', ')} />;
+  }
+  if (shown.length > 0 && shown.every((environment) => environment.state === 'no-data')) {
+    return <Dot status="silent" title="No data" />;
   }
   if (worst === null) return <Dot status="silent" title="Not known yet" />;
   return <Dot status={worst} title={'Worst status: ' + statusLabel(worst)} />;
