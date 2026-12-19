@@ -5,7 +5,7 @@
 // the moment shown is now.
 
 import { useEffect, useRef, useState } from 'react';
-import { SignedOutError } from './client';
+import { NetworkError, SignedOutError } from './client';
 import type { DashboardClient } from './client';
 import type { Grid, Overview } from './types';
 
@@ -20,6 +20,9 @@ export interface DashboardData {
   oneGrid: Grid | null;
   oneEnvironment: string;
   error: string | null;
+  // What a reader might look at themselves, said under the error. It goes
+  // with the error it was set with, and means nothing once that has cleared.
+  hint: string | null;
   // The sign-in in front of the api has run out. Nothing is read again
   // until the page is loaded afresh, or something else is asked for.
   signedOut: boolean;
@@ -33,6 +36,23 @@ export interface DashboardQuery {
   strategy: string | null;
   oneEnvironment: string | null;
   pollSeconds: number;
+}
+
+// What to say of a read that failed. Where the network gave no answer and
+// the read will be made again, it says so, and how often.
+export function failureSaid(error: unknown, asked: { at: string | null; pollSeconds: number }): string {
+  const said = error instanceof Error ? error.message : String(error);
+  const again = asked.at === null && asked.pollSeconds > 0;
+  if (error instanceof NetworkError && again) return said + ' Trying again every ' + asked.pollSeconds + 's.';
+  return said;
+}
+
+// What the reader might look at themselves, where there is something.
+export function failureHint(error: unknown): string | null {
+  if (error instanceof NetworkError) {
+    return 'Check your connection. WiFi turned off? Cheap ISP router crashed? Gardener cut the fibre line?';
+  }
+  return null;
 }
 
 function gridOf(client: DashboardClient, tab: string, query: DashboardQuery, signal: AbortSignal): Promise<Grid> {
@@ -49,6 +69,7 @@ export function useDashboardData(client: DashboardClient, query: DashboardQuery)
     oneGrid: null,
     oneEnvironment: '',
     error: null,
+    hint: null,
     signedOut: false,
   });
   const [tick, setTick] = useState(0);
@@ -96,7 +117,7 @@ export function useDashboardData(client: DashboardClient, query: DashboardQuery)
           setData((previous) => ({ ...previous, error: null, signedOut: true }));
           return;
         }
-        setData((previous) => ({ ...previous, error: error instanceof Error ? error.message : String(error) }));
+        setData((previous) => ({ ...previous, error: failureSaid(error, asked), hint: failureHint(error) }));
       }
       // Now moves on, so it is read again. A moment in the past stays as it was.
       if (!signal.aborted && asked.at === null && asked.pollSeconds > 0) {

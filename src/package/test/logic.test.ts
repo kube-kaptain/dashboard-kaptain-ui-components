@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ApiError, SignedOutError, createClient } from '../src/client';
+import { ApiError, NetworkError, SignedOutError, createClient } from '../src/client';
 import type { Fetch } from '../src/client';
 import { compareVersions, formatCpu, formatHours, formatMoment, formatSize, formatSpan, timeSaid } from '../src/format';
 import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibleRows } from '../src/rows';
@@ -16,6 +16,7 @@ import { aggregate, buildTable, comparator, legendCounts, severity, stats, worst
 import type { DataCell } from '../src/table';
 import { hoursAtValue, marksFor, sliderMax, valueAtHours } from '../src/timeline';
 import type { Grid, Overview } from '../src/types';
+import { failureHint, failureSaid } from '../src/useDashboardData';
 import { viewFromQuery, viewToQuery, DEFAULT_VIEW } from '../src/view';
 import { toYaml } from '../src/yaml';
 import gridJson from './fixtures/grid-full.json';
@@ -281,4 +282,28 @@ test('a 401 and a redirect both say the reader is signed out', async () => {
   );
   const read = await createClient('', answering({ ok: true, status: 200, type: 'basic', json: () => Promise.resolve(overview) })).overview();
   assert.equal(read.apiVersion, overview.apiVersion);
+});
+
+test('no answer from the network is said in words of its own', async () => {
+  // What a browser's fetch does with no network: Chrome, Safari and Firefox
+  // each word it differently, and all three give a TypeError.
+  const unanswered: Fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+  await assert.rejects(createClient('', unanswered).overview(), NetworkError);
+  // A request given up on purpose is not the network's failure.
+  const givenUp: Fetch = () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+  await assert.rejects(createClient('', givenUp).overview(), (error: unknown) => !(error instanceof NetworkError));
+
+  const said = 'Network error when attempting to read from the API.';
+  // Read again while the moment shown is now, at whatever rate is set.
+  assert.equal(failureSaid(new NetworkError(), { at: null, pollSeconds: 15 }), said + ' Trying again every 15s.');
+  assert.equal(failureSaid(new NetworkError(), { at: null, pollSeconds: 60 }), said + ' Trying again every 60s.');
+  // Not read again for a moment in the past, or where reading again is off.
+  assert.equal(failureSaid(new NetworkError(), { at: '2026-12-10T09:30:00Z', pollSeconds: 15 }), said);
+  assert.equal(failureSaid(new NetworkError(), { at: null, pollSeconds: 0 }), said);
+  // Any other failure says what it said before.
+  assert.equal(failureSaid(new ApiError(504, 'The dashboard api answered 504'), { at: null, pollSeconds: 15 }), 'The dashboard api answered 504');
+
+  // Only the network's failure is one a reader can look into themselves.
+  assert.equal(failureHint(new NetworkError()), 'Check your connection. WiFi turned off? Cheap ISP router crashed? Gardener cut the fibre line?');
+  assert.equal(failureHint(new ApiError(504, 'The dashboard api answered 504')), null);
 });

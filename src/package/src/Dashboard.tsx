@@ -345,6 +345,7 @@ export function Dashboard(props: DashboardProps) {
         ) : data.error ? (
           <div className="errors" role="alert">
             <p>{data.error}</p>
+            {data.hint ? <p>{data.hint}</p> : null}
             {overview ? <p>What is shown is what was last read.</p> : null}
           </div>
         ) : null}

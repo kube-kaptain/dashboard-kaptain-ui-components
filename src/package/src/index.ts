@@ -8,7 +8,7 @@
 export { Dashboard } from './Dashboard';
 export type { DashboardProps } from './Dashboard';
 
-export { ApiError, SignedOutError, createClient } from './client';
+export { ApiError, NetworkError, SignedOutError, createClient } from './client';
 export type { DashboardClient, Fetch, Moment } from './client';
 
 export { DEFAULT_VIEW, viewFromQuery, viewToQuery } from './view';
