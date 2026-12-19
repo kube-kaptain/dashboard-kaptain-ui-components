@@ -15,7 +15,7 @@ import { Segmented } from './Chrome';
 const BAND_NAMES: Record<string, string> = {
   'broken': 'Broken',
   'dodgy': 'Dodgy',
-  'out-of-order': 'Out of order',
+  'out-of-sequence': 'Out of sequence',
   'changed': 'Changed',
 };
 

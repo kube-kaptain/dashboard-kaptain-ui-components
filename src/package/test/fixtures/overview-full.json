@@ -1,22 +1,22 @@
 {
-  "apiVersion": "kaptain.org/dashboard-overview/1.1",
+  "apiVersion": "kaptain.org/dashboard-overview/1.2",
   "at": "2026-12-10T09:30:20Z",
   "history": {
     "earliest": "2026-11-19T00:00:00Z",
     "latest": "2026-12-10T09:30:20Z"
   },
-  "strategy": "dodgy-first",
+  "strategy": "default",
   "strategies": [
     {
-      "id": "dodgy-first",
-      "displayName": "Dodgy above out of order",
-      "description": "Broken, then dodgy, then out of order, then changed.",
+      "id": "default",
+      "displayName": "Default",
+      "description": "Broken, then dodgy, then out of sequence, then changed.",
       "default": true
     },
     {
-      "id": "order-first",
-      "displayName": "Out of order above dodgy",
-      "description": "Broken, then out of order, then dodgy, then changed."
+      "id": "out-of-sequence-higher",
+      "displayName": "Out of sequence above dodgy",
+      "description": "Broken, then out of sequence, then dodgy, then changed."
     }
   ],
   "statuses": [
@@ -42,7 +42,7 @@
     },
     {
       "id": "environment-skipped",
-      "band": "out-of-order"
+      "band": "out-of-sequence"
     },
     {
       "id": "upgrade-available",
@@ -58,6 +58,7 @@
       "name": "run-shop-dev",
       "displayName": "Dev",
       "cluster": "cluster-a",
+      "clusterParent": "nonprod-main",
       "state": "reporting",
       "version": "1.8.1",
       "deploying": true,
@@ -67,6 +68,7 @@
       "name": "run-shop-test",
       "displayName": "Test",
       "cluster": "cluster-b",
+      "clusterParent": "nonprod-main",
       "state": "reporting",
       "version": "1.8.0",
       "deploying": false,
@@ -76,6 +78,7 @@
       "name": "run-shop-prod",
       "displayName": "Prod",
       "cluster": "cluster-c",
+      "clusterParent": "prod-main",
       "state": "reporting",
       "version": "1.7.6",
       "deploying": false,
@@ -85,6 +88,7 @@
       "name": "run-platform-a",
       "displayName": "Platform A",
       "cluster": "cluster-a",
+      "clusterParent": "nonprod-main",
       "state": "reporting",
       "version": "2.0.3",
       "lastReportAt": "2026-12-10T09:30:11Z"
@@ -93,6 +97,7 @@
       "name": "run-platform-b",
       "displayName": "Platform B",
       "cluster": "cluster-b",
+      "clusterParent": "nonprod-main",
       "state": "out-of-date",
       "version": "2.0.3",
       "lastReportAt": "2026-12-10T08:12:30Z"
@@ -101,6 +106,7 @@
       "name": "run-platform-c",
       "displayName": "Platform C",
       "cluster": "cluster-c",
+      "clusterParent": "prod-main",
       "state": "reporting",
       "version": "2.0.3",
       "lastReportAt": "2026-12-10T09:30:05Z"

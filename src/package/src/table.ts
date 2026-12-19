@@ -40,7 +40,7 @@ export const DEFAULT_STATUSES: { id: Status; band: string }[] = [
   { id: 'down', band: 'broken' },
   { id: 'not-reachable', band: 'broken' },
   { id: 'unsettled', band: 'dodgy' },
-  { id: 'environment-skipped', band: 'out-of-order' },
+  { id: 'environment-skipped', band: 'out-of-sequence' },
   { id: 'upgrade-available', band: 'changed' },
   { id: 'healthy', band: 'none' },
 ];

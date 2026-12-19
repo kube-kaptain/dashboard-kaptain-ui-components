@@ -46,6 +46,16 @@ export class SignedOutError extends Error {
   }
 }
 
+// The request got no answer at all: no network, a name that does not
+// resolve, a connection refused. A browser says only that the fetch failed,
+// each in its own words.
+export class NetworkError extends Error {
+  constructor() {
+    super('Network error when attempting to read from the API.');
+    this.name = 'NetworkError';
+  }
+}
+
 function saysSignedOut(response: Response): boolean {
   // A redirect that was not followed comes back in a browser as an opaque
   // answer with no status, and elsewhere as the redirect itself.
@@ -67,7 +77,15 @@ export function createClient(baseUrl: string = '', fetchImpl?: Fetch): Dashboard
   const doFetch: Fetch = fetchImpl || ((input, init) => fetch(input, init));
 
   async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-    const response = await doFetch(root + path, { signal, headers: { Accept: 'application/json' }, redirect: 'manual' });
+    let response: Response;
+    try {
+      response = await doFetch(root + path, { signal, headers: { Accept: 'application/json' }, redirect: 'manual' });
+    } catch (error) {
+      // A fetch that gets no answer fails with a TypeError. Anything else,
+      // such as a request given up on purpose, is passed on as it is.
+      if (error instanceof TypeError) throw new NetworkError();
+      throw error;
+    }
     if (saysSignedOut(response)) throw new SignedOutError();
     if (!response.ok) {
       let said = '';

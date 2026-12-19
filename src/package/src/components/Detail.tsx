@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 import { formatCpu, formatHours, formatSize, hoursBetween } from '../format';
-import { jobOutcome, podPhase, podSaid, podStatusClass, rankPods, runtimeStatus, unanswered } from '../rows';
+import { jobOutcome, podPhase, podSaid, podStatusClass, rankPods, restartSaid, runtimeStatus, unanswered } from '../rows';
 import { aggregate, columnIndex, findGroup, findWorkloadRow, severity, statusLabel } from '../table';
 import type { Column, DataCell, Measure, Row, Summary, Table } from '../table';
 import type { Pod } from '../types';
@@ -339,6 +339,20 @@ export function Detail(props: DetailProps) {
               <Meters summary={aggregate([pod], table.at)} note="this pod" />
             </div>
           </div>
+          {pod.lastRestart ? (
+            <div className="restart">
+              <h3>
+                Last restart <span className="h-note">container {pod.lastRestart.container}</span>
+              </h3>
+              <p>{restartSaid(pod.lastRestart)}</p>
+              {pod.lastRestart.message ? (
+                <>
+                  <p className="label">Termination message:</p>
+                  <pre>{pod.lastRestart.message}</pre>
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </>
       );
     }

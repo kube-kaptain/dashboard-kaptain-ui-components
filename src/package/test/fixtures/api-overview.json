@@ -5,16 +5,16 @@
     "earliest": "2026-12-10T09:30:00Z",
     "latest": "2026-12-13T07:02:55Z"
   },
-  "strategy": "dodgy-first",
+  "strategy": "default",
   "strategies": [
     {
-      "id": "dodgy-first",
-      "displayName": "Dodgy above out of order",
+      "id": "default",
+      "displayName": "Default",
       "default": true
     },
     {
-      "id": "order-first",
-      "displayName": "Out of order above dodgy"
+      "id": "out-of-sequence-higher",
+      "displayName": "Out of sequence above dodgy"
     }
   ],
   "statuses": [
@@ -40,7 +40,7 @@
     },
     {
       "id": "environment-skipped",
-      "band": "out-of-order"
+      "band": "out-of-sequence"
     },
     {
       "id": "upgrade-available",

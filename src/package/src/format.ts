@@ -27,6 +27,49 @@ export function formatHours(hours: number): string {
   return Math.floor(hours / 24) + 'd ' + (Math.round(hours) % 24) + 'h';
 }
 
+// How long something ran, closer than formatHours gives it: a container
+// that keeps failing often runs for seconds.
+export function formatSpan(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  if (whole < 60) return whole + 's';
+  const minutes = Math.floor(whole / 60);
+  if (minutes < 60) return minutes + 'm';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return hours + 'h ' + (minutes % 60) + 'm';
+  return Math.floor(hours / 24) + 'd ' + (hours % 24) + 'h';
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function ordinal(day: number): string {
+  if (day % 100 >= 11 && day % 100 <= 13) return day + 'th';
+  return day + (['th', 'st', 'nd', 'rd'][day % 10] || 'th');
+}
+
+function twoDigits(amount: number): string {
+  return (amount < 10 ? '0' : '') + amount;
+}
+
+// A moment written out, in UTC: 25th Jan 2026, 13:45 UTC. Null when it is
+// not known.
+export function formatMoment(text: string | undefined): string | null {
+  if (!text) return null;
+  const moment = new Date(text);
+  if (Number.isNaN(moment.getTime())) return null;
+  return (
+    ordinal(moment.getUTCDate()) +
+    ' ' +
+    MONTHS[moment.getUTCMonth()] +
+    ' ' +
+    moment.getUTCFullYear() +
+    ', ' +
+    twoDigits(moment.getUTCHours()) +
+    ':' +
+    twoDigits(moment.getUTCMinutes()) +
+    ' UTC'
+  );
+}
+
 export function formatScore(score: number): string {
   return score.toLocaleString('en-US');
 }

@@ -75,10 +75,12 @@ test('the grid draws every row, with versions and statuses', () => {
 });
 
 test('a column says what its cluster is within, where the api gives it', () => {
-  const columns = grid.columns.map((column, index) => (index === 0 ? { ...column, clusterParent: 'prod-main' } : column));
+  // The first column as the example has it, and the second with none given.
+  const columns = grid.columns.map((column, index) => (index === 1 ? { ...column, clusterParent: undefined } : column));
   const html = drawGrid(buildTable({ ...grid, columns }, overview.statuses), VIEW);
   const [first, second] = grid.columns;
-  assert.ok(html.indexOf(first.environment + ', in cluster ' + first.cluster + ' within prod-main') >= 0);
+  assert.ok(first.clusterParent);
+  assert.ok(html.indexOf(first.environment + ', in cluster ' + first.cluster + ' within ' + first.clusterParent) >= 0);
   assert.ok(html.indexOf(second.environment + ', in cluster ' + second.cluster) >= 0);
   assert.equal(html.indexOf(second.environment + ', in cluster ' + second.cluster + ' within'), -1);
 });
@@ -125,6 +127,33 @@ test('the detail speaks for a product, a workload and a pod', () => {
     <Detail table={table} selection={{ ...base, level: 'workload', workload: web.id, pod: pod.name }} onSelect={nothing} />,
   );
   assert.ok(one.indexOf('this pod') >= 0);
+  // One that has not restarted says nothing of a last restart.
+  assert.ok(one.indexOf('Last restart') < 0);
+  const restarted = renderToStaticMarkup(
+    <Detail
+      table={table}
+      selection={{ ...base, level: 'workload', workload: web.id, pod: 'shop-web-7c9d5b6f4d-m4t7z' }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(restarted.indexOf('Last restart') >= 0);
+  assert.ok(restarted.indexOf('container shop-web') >= 0);
+  assert.ok(restarted.indexOf('OOMKilled, exit 137, at 10th Dec 2026, 08:51 UTC, after running 4h 12m') >= 0);
+  // It left no message, so there is no block for one.
+  assert.ok(restarted.indexOf('<pre>') < 0);
+  assert.ok(restarted.indexOf('Termination message:') < 0);
+  // One that left a message has it shown, and said to be what it is.
+  const withMessage = (web.cells[1] as DataCell).pods.filter((candidate) => candidate.name === 'shop-web-7c9d5b6f4d-m4t7z')[0];
+  withMessage.lastRestart = { container: 'shop-web', exitCode: 1, message: 'could not reach the database' };
+  const said = renderToStaticMarkup(
+    <Detail
+      table={table}
+      selection={{ ...base, level: 'workload', workload: web.id, pod: 'shop-web-7c9d5b6f4d-m4t7z' }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(said.indexOf('Termination message:') >= 0);
+  assert.ok(said.indexOf('<pre>could not reach the database</pre>') >= 0);
   const gone = renderToStaticMarkup(
     <Detail table={table} selection={{ ...base, level: 'workload', workload: 'no/such/row', pod: null }} onSelect={nothing} />,
   );
@@ -140,10 +169,10 @@ test('the tabs, toolbar and key draw from the overview and the grid', () => {
   assert.ok(tabs.indexOf('Only') >= 0);
   assert.ok(tabs.indexOf('st-out-of-date') >= 0, 'a tab with an out-of-date environment says so on its dot');
   const toolbar = renderToStaticMarkup(
-    <Toolbar table={table} overview={overview} mode="expanded" onMode={nothing} strategy="dodgy-first" onStrategy={nothing} onHelp={nothing} />,
+    <Toolbar table={table} overview={overview} mode="expanded" onMode={nothing} strategy="default" onStrategy={nothing} onHelp={nothing} />,
   );
   assert.ok(toolbar.indexOf('need a look') >= 0 || toolbar.indexOf('needs a look') >= 0);
-  assert.ok(toolbar.indexOf('Out of order above dodgy') >= 0);
+  assert.ok(toolbar.indexOf('Out of sequence above dodgy') >= 0);
   const foot = renderToStaticMarkup(<Foot table={table} onConfig={nothing} />);
   assert.ok(foot.indexOf('Not declared') >= 0);
   assert.ok(foot.indexOf('Show pipeline configuration') >= 0);

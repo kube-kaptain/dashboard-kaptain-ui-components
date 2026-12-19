@@ -7,15 +7,16 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ApiError, SignedOutError, createClient } from '../src/client';
+import { ApiError, NetworkError, SignedOutError, createClient } from '../src/client';
 import type { Fetch } from '../src/client';
-import { compareVersions, formatCpu, formatHours, formatSize, timeSaid } from '../src/format';
-import { cellParts, columnWidths, podSaid, podText, rowText, visibleRows } from '../src/rows';
+import { compareVersions, formatCpu, formatHours, formatMoment, formatSize, formatSpan, timeSaid } from '../src/format';
+import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
 import type { DataCell } from '../src/table';
 import { hoursAtValue, marksFor, sliderMax, valueAtHours } from '../src/timeline';
 import type { Grid, Overview } from '../src/types';
+import { failureHint, failureSaid } from '../src/useDashboardData';
 import { viewFromQuery, viewToQuery, DEFAULT_VIEW } from '../src/view';
 import { toYaml } from '../src/yaml';
 import gridJson from './fixtures/grid-full.json';
@@ -135,7 +136,7 @@ test('severity follows the bands of the rule in use', () => {
   other.strategy.bands = [
     { id: 'changed', weight: 10 },
     { id: 'dodgy', weight: 100 },
-    { id: 'out-of-order', weight: 1000 },
+    { id: 'out-of-sequence', weight: 1000 },
     { id: 'broken', weight: 10000 },
   ];
   const swapped = buildTable(other, overview.statuses);
@@ -187,6 +188,34 @@ test('amounts and times read well', () => {
   assert.equal(timeSaid(200), '1 week 1 day ago');
   assert.ok(compareVersions('1.10.0', '1.9.3') > 0);
   assert.equal(compareVersions('2.0', '2.0.0'), 0);
+  assert.equal(formatSpan(8), '8s');
+  assert.equal(formatSpan(59 * 60 + 59), '59m');
+  assert.equal(formatSpan(4 * 3600 + 12 * 60 + 15), '4h 12m');
+  assert.equal(formatSpan(50 * 3600), '2d 2h');
+  assert.equal(formatMoment('2026-01-25T13:45:09Z'), '25th Jan 2026, 13:45 UTC');
+  assert.equal(formatMoment('2026-12-01T00:05:00Z'), '1st Dec 2026, 00:05 UTC');
+  assert.equal(formatMoment('2026-03-22T09:00:00+02:00'), '22nd Mar 2026, 07:00 UTC');
+  assert.equal(formatMoment('2026-03-13T09:00:00Z'), '13th Mar 2026, 09:00 UTC');
+  assert.equal(formatMoment(undefined), null);
+});
+
+test('a last restart says what is known of it, and no more', () => {
+  assert.equal(
+    restartSaid({
+      container: 'shop-web',
+      reason: 'OOMKilled',
+      exitCode: 137,
+      startedAt: '2026-01-25T09:33:00Z',
+      finishedAt: '2026-01-25T13:45:00Z',
+    }),
+    'OOMKilled, exit 137, at 25th Jan 2026, 13:45 UTC, after running 4h 12m, having started at 25th Jan 2026, 09:33 UTC.',
+  );
+  assert.equal(
+    restartSaid({ container: 'shop-web', reason: 'Error', exitCode: 1, signal: 9, finishedAt: '2026-01-25T13:45:00Z' }),
+    'Error, exit 1, signal 9, at 25th Jan 2026, 13:45 UTC.',
+  );
+  // One the cluster lost track of gives only how it ended.
+  assert.equal(restartSaid({ container: 'lost', exitCode: 137 }), 'Exit 137.');
 });
 
 test('a pod says how it stands', () => {
@@ -219,7 +248,7 @@ test('the time bar maps places to moments and back', () => {
 
 test('a view survives a trip through a query string', () => {
   assert.equal(viewToQuery(DEFAULT_VIEW), '');
-  const view = { ...DEFAULT_VIEW, at: '2026-12-10T09:30:00Z', strategy: 'order-first', mode: 'workloads' as const, sortKey: 'env:run-shop-prod', sortDir: -1 as const, filter: 'shop web' };
+  const view = { ...DEFAULT_VIEW, at: '2026-12-10T09:30:00Z', strategy: 'out-of-sequence-higher', mode: 'workloads' as const, sortKey: 'env:run-shop-prod', sortDir: -1 as const, filter: 'shop web' };
   const back = viewFromQuery('?' + viewToQuery(view));
   assert.deepEqual({ ...DEFAULT_VIEW, ...back }, view);
   assert.deepEqual(viewFromQuery('view=nonsense&at=never'), {});
@@ -253,4 +282,35 @@ test('a 401 and a redirect both say the reader is signed out', async () => {
   );
   const read = await createClient('', answering({ ok: true, status: 200, type: 'basic', json: () => Promise.resolve(overview) })).overview();
   assert.equal(read.apiVersion, overview.apiVersion);
+});
+
+test('no answer from the network is said in words of its own', async () => {
+  // What a browser's fetch does with no network: Chrome, Safari and Firefox
+  // each word it differently, and all three give a TypeError.
+  const unanswered: Fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+  await assert.rejects(createClient('', unanswered).overview(), NetworkError);
+  // A request given up on purpose is not the network's failure.
+  const givenUp: Fetch = () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+  await assert.rejects(createClient('', givenUp).overview(), (error: unknown) => !(error instanceof NetworkError));
+
+  const said = 'Network error when attempting to read from the API.';
+  // Read again while the moment shown is now, at whatever rate is set.
+  assert.equal(failureSaid(new NetworkError(), { at: null, pollSeconds: 15 }), said + ' Trying again every 15s.');
+  assert.equal(failureSaid(new NetworkError(), { at: null, pollSeconds: 60 }), said + ' Trying again every 60s.');
+  // Not read again for a moment in the past, or where reading again is off.
+  assert.equal(failureSaid(new NetworkError(), { at: '2026-12-10T09:30:00Z', pollSeconds: 15 }), said);
+  assert.equal(failureSaid(new NetworkError(), { at: null, pollSeconds: 0 }), said);
+  // What the api answered with is said the same way, with or without words
+  // of the api's own on the end.
+  const gateway = new ApiError(504, 'The dashboard api answered 504');
+  assert.equal(failureSaid(gateway, { at: null, pollSeconds: 15 }), 'The dashboard api answered 504. Trying again every 15s.');
+  assert.equal(failureSaid(gateway, { at: '2026-12-10T09:30:00Z', pollSeconds: 15 }), 'The dashboard api answered 504');
+  assert.equal(
+    failureSaid(new ApiError(503, 'The dashboard api answered 503: the database is not answering'), { at: null, pollSeconds: 15 }),
+    'The dashboard api answered 503: the database is not answering. Trying again every 15s.',
+  );
+
+  // Only the network's failure is one a reader can look into themselves.
+  assert.equal(failureHint(new NetworkError()), 'Check your connection. WiFi turned off? Cheap ISP router crashed? Gardener cut the fibre line?');
+  assert.equal(failureHint(new ApiError(504, 'The dashboard api answered 504')), null);
 });

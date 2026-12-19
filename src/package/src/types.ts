@@ -110,6 +110,17 @@ export interface Resource {
   use?: number;
 }
 
+// How the run before a pod's most recent restart ended.
+export interface LastRestart {
+  container: string;
+  reason?: string;
+  exitCode: number;
+  signal?: number;
+  startedAt?: string;
+  finishedAt?: string;
+  message?: string;
+}
+
 export interface Pod {
   name: string;
   status: 'orphan' | 'down' | 'unsettled' | 'healthy' | 'stopping';
@@ -120,6 +131,7 @@ export interface Pod {
   current?: boolean;
   restarts: number;
   lastRestartAt?: string;
+  lastRestart?: LastRestart;
   startedAt?: string;
   finishedAt?: string;
   version?: string;
