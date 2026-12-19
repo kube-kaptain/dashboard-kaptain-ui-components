@@ -135,7 +135,7 @@ test('severity follows the bands of the rule in use', () => {
   other.strategy.bands = [
     { id: 'changed', weight: 10 },
     { id: 'dodgy', weight: 100 },
-    { id: 'out-of-order', weight: 1000 },
+    { id: 'out-of-sequence', weight: 1000 },
     { id: 'broken', weight: 10000 },
   ];
   const swapped = buildTable(other, overview.statuses);
@@ -247,7 +247,7 @@ test('the time bar maps places to moments and back', () => {
 
 test('a view survives a trip through a query string', () => {
   assert.equal(viewToQuery(DEFAULT_VIEW), '');
-  const view = { ...DEFAULT_VIEW, at: '2026-12-10T09:30:00Z', strategy: 'order-first', mode: 'workloads' as const, sortKey: 'env:run-shop-prod', sortDir: -1 as const, filter: 'shop web' };
+  const view = { ...DEFAULT_VIEW, at: '2026-12-10T09:30:00Z', strategy: 'out-of-sequence-higher', mode: 'workloads' as const, sortKey: 'env:run-shop-prod', sortDir: -1 as const, filter: 'shop web' };
   const back = viewFromQuery('?' + viewToQuery(view));
   assert.deepEqual({ ...DEFAULT_VIEW, ...back }, view);
   assert.deepEqual(viewFromQuery('view=nonsense&at=never'), {});

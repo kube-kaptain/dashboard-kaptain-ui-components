@@ -75,10 +75,12 @@ test('the grid draws every row, with versions and statuses', () => {
 });
 
 test('a column says what its cluster is within, where the api gives it', () => {
-  const columns = grid.columns.map((column, index) => (index === 0 ? { ...column, clusterParent: 'prod-main' } : column));
+  // The first column as the example has it, and the second with none given.
+  const columns = grid.columns.map((column, index) => (index === 1 ? { ...column, clusterParent: undefined } : column));
   const html = drawGrid(buildTable({ ...grid, columns }, overview.statuses), VIEW);
   const [first, second] = grid.columns;
-  assert.ok(html.indexOf(first.environment + ', in cluster ' + first.cluster + ' within prod-main') >= 0);
+  assert.ok(first.clusterParent);
+  assert.ok(html.indexOf(first.environment + ', in cluster ' + first.cluster + ' within ' + first.clusterParent) >= 0);
   assert.ok(html.indexOf(second.environment + ', in cluster ' + second.cluster) >= 0);
   assert.equal(html.indexOf(second.environment + ', in cluster ' + second.cluster + ' within'), -1);
 });
@@ -167,10 +169,10 @@ test('the tabs, toolbar and key draw from the overview and the grid', () => {
   assert.ok(tabs.indexOf('Only') >= 0);
   assert.ok(tabs.indexOf('st-out-of-date') >= 0, 'a tab with an out-of-date environment says so on its dot');
   const toolbar = renderToStaticMarkup(
-    <Toolbar table={table} overview={overview} mode="expanded" onMode={nothing} strategy="dodgy-first" onStrategy={nothing} onHelp={nothing} />,
+    <Toolbar table={table} overview={overview} mode="expanded" onMode={nothing} strategy="default" onStrategy={nothing} onHelp={nothing} />,
   );
   assert.ok(toolbar.indexOf('need a look') >= 0 || toolbar.indexOf('needs a look') >= 0);
-  assert.ok(toolbar.indexOf('Out of order above dodgy') >= 0);
+  assert.ok(toolbar.indexOf('Out of sequence above dodgy') >= 0);
   const foot = renderToStaticMarkup(<Foot table={table} onConfig={nothing} />);
   assert.ok(foot.indexOf('Not declared') >= 0);
   assert.ok(foot.indexOf('Show pipeline configuration') >= 0);

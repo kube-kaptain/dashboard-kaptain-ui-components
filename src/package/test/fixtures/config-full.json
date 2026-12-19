@@ -1,28 +1,34 @@
 {
-  "apiVersion": "kaptain.org/dashboard-config/1.1",
+  "apiVersion": "kaptain.org/dashboard-config/1.3",
   "environments": {
     "run-shop-dev": {
       "cluster": "cluster-a",
+      "clusterParent": "nonprod-main",
       "displayName": "Dev"
     },
     "run-shop-test": {
       "cluster": "cluster-b",
+      "clusterParent": "nonprod-main",
       "displayName": "Test"
     },
     "run-shop-prod": {
       "cluster": "cluster-c",
+      "clusterParent": "prod-main",
       "displayName": "Prod"
     },
     "run-platform-a": {
       "cluster": "cluster-a",
+      "clusterParent": "nonprod-main",
       "displayName": "Platform A"
     },
     "run-platform-b": {
       "cluster": "cluster-b",
+      "clusterParent": "nonprod-main",
       "displayName": "Platform B"
     },
     "run-platform-c": {
       "cluster": "cluster-c",
+      "clusterParent": "prod-main",
       "displayName": "Platform C"
     },
     "run-tools": {
@@ -73,32 +79,32 @@
       "down": "broken",
       "not-reachable": "broken",
       "unsettled": "dodgy",
-      "environment-skipped": "out-of-order",
+      "environment-skipped": "out-of-sequence",
       "upgrade-available": "changed",
       "healthy": "none"
     },
     "strategies": [
       {
-        "id": "dodgy-first",
-        "displayName": "Dodgy above out of order",
-        "description": "Broken, then dodgy, then out of order, then changed.",
+        "id": "default",
+        "displayName": "Default",
+        "description": "Broken, then dodgy, then out of sequence, then changed.",
         "default": true,
         "bands": [
           "changed",
-          "out-of-order",
+          "out-of-sequence",
           "dodgy",
           "broken"
         ],
         "positionWeights": "doubling"
       },
       {
-        "id": "order-first",
-        "displayName": "Out of order above dodgy",
-        "description": "Broken, then out of order, then dodgy, then changed.",
+        "id": "out-of-sequence-higher",
+        "displayName": "Out of sequence above dodgy",
+        "description": "Broken, then out of sequence, then dodgy, then changed.",
         "bands": [
           "changed",
           "dodgy",
-          "out-of-order",
+          "out-of-sequence",
           "broken"
         ],
         "positionWeights": "doubling"
