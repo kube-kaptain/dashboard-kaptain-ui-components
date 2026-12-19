@@ -268,6 +268,13 @@
                   "current": true,
                   "restarts": 4,
                   "lastRestartAt": "2026-12-10T08:51:17Z",
+                  "lastRestart": {
+                    "container": "shop-web",
+                    "reason": "OOMKilled",
+                    "exitCode": 137,
+                    "startedAt": "2026-12-10T04:39:02Z",
+                    "finishedAt": "2026-12-10T08:51:17Z"
+                  },
                   "startedAt": "2026-12-09T14:05:41Z",
                   "version": "2.3.1",
                   "resources": {

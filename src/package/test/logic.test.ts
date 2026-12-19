@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, SignedOutError, createClient } from '../src/client';
 import type { Fetch } from '../src/client';
-import { compareVersions, formatCpu, formatHours, formatSize, timeSaid } from '../src/format';
-import { cellParts, columnWidths, podSaid, podText, rowText, visibleRows } from '../src/rows';
+import { compareVersions, formatCpu, formatHours, formatMoment, formatSize, formatSpan, timeSaid } from '../src/format';
+import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
 import type { DataCell } from '../src/table';
@@ -187,6 +187,34 @@ test('amounts and times read well', () => {
   assert.equal(timeSaid(200), '1 week 1 day ago');
   assert.ok(compareVersions('1.10.0', '1.9.3') > 0);
   assert.equal(compareVersions('2.0', '2.0.0'), 0);
+  assert.equal(formatSpan(8), '8s');
+  assert.equal(formatSpan(59 * 60 + 59), '59m');
+  assert.equal(formatSpan(4 * 3600 + 12 * 60 + 15), '4h 12m');
+  assert.equal(formatSpan(50 * 3600), '2d 2h');
+  assert.equal(formatMoment('2026-01-25T13:45:09Z'), '25th Jan 2026, 13:45 UTC');
+  assert.equal(formatMoment('2026-12-01T00:05:00Z'), '1st Dec 2026, 00:05 UTC');
+  assert.equal(formatMoment('2026-03-22T09:00:00+02:00'), '22nd Mar 2026, 07:00 UTC');
+  assert.equal(formatMoment('2026-03-13T09:00:00Z'), '13th Mar 2026, 09:00 UTC');
+  assert.equal(formatMoment(undefined), null);
+});
+
+test('a last restart says what is known of it, and no more', () => {
+  assert.equal(
+    restartSaid({
+      container: 'shop-web',
+      reason: 'OOMKilled',
+      exitCode: 137,
+      startedAt: '2026-01-25T09:33:00Z',
+      finishedAt: '2026-01-25T13:45:00Z',
+    }),
+    'OOMKilled, exit 137, at 25th Jan 2026, 13:45 UTC, after running 4h 12m, having started at 25th Jan 2026, 09:33 UTC.',
+  );
+  assert.equal(
+    restartSaid({ container: 'shop-web', reason: 'Error', exitCode: 1, signal: 9, finishedAt: '2026-01-25T13:45:00Z' }),
+    'Error, exit 1, signal 9, at 25th Jan 2026, 13:45 UTC.',
+  );
+  // One the cluster lost track of gives only how it ended.
+  assert.equal(restartSaid({ container: 'lost', exitCode: 137 }), 'Exit 137.');
 });
 
 test('a pod says how it stands', () => {

@@ -125,6 +125,33 @@ test('the detail speaks for a product, a workload and a pod', () => {
     <Detail table={table} selection={{ ...base, level: 'workload', workload: web.id, pod: pod.name }} onSelect={nothing} />,
   );
   assert.ok(one.indexOf('this pod') >= 0);
+  // One that has not restarted says nothing of a last restart.
+  assert.ok(one.indexOf('Last restart') < 0);
+  const restarted = renderToStaticMarkup(
+    <Detail
+      table={table}
+      selection={{ ...base, level: 'workload', workload: web.id, pod: 'shop-web-7c9d5b6f4d-m4t7z' }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(restarted.indexOf('Last restart') >= 0);
+  assert.ok(restarted.indexOf('container shop-web') >= 0);
+  assert.ok(restarted.indexOf('OOMKilled, exit 137, at 10th Dec 2026, 08:51 UTC, after running 4h 12m') >= 0);
+  // It left no message, so there is no block for one.
+  assert.ok(restarted.indexOf('<pre>') < 0);
+  assert.ok(restarted.indexOf('Termination message:') < 0);
+  // One that left a message has it shown, and said to be what it is.
+  const withMessage = (web.cells[1] as DataCell).pods.filter((candidate) => candidate.name === 'shop-web-7c9d5b6f4d-m4t7z')[0];
+  withMessage.lastRestart = { container: 'shop-web', exitCode: 1, message: 'could not reach the database' };
+  const said = renderToStaticMarkup(
+    <Detail
+      table={table}
+      selection={{ ...base, level: 'workload', workload: web.id, pod: 'shop-web-7c9d5b6f4d-m4t7z' }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(said.indexOf('Termination message:') >= 0);
+  assert.ok(said.indexOf('<pre>could not reach the database</pre>') >= 0);
   const gone = renderToStaticMarkup(
     <Detail table={table} selection={{ ...base, level: 'workload', workload: 'no/such/row', pod: null }} onSelect={nothing} />,
   );

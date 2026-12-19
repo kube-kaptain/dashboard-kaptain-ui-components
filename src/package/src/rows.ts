@@ -3,10 +3,10 @@
 //
 // Which rows show, in what order, and what each cell and pod says.
 
-import { formatHours, formatScore, hoursBetween } from './format';
+import { formatHours, formatMoment, formatScore, formatSpan, hoursBetween } from './format';
 import { comparator, statusLabel } from './table';
 import type { Cell, Column, DataCell, Row, Table } from './table';
-import type { Pod, Status } from './types';
+import type { LastRestart, Pod, Status } from './types';
 
 export type Mode = 'products' | 'expanded' | 'workloads';
 
@@ -92,6 +92,24 @@ export function podPhase(pod: Pod): string {
 
 function ago(hours: number | null): string {
   return hours === null ? '' : formatHours(hours);
+}
+
+// How the run before a pod's last restart ended, in one sentence. Each part
+// is said only where it is known.
+export function restartSaid(last: LastRestart): string {
+  const parts: string[] = [];
+  if (last.reason) parts.push(last.reason);
+  parts.push('exit ' + last.exitCode);
+  if (last.signal) parts.push('signal ' + last.signal);
+  const finished = formatMoment(last.finishedAt);
+  const started = formatMoment(last.startedAt);
+  if (finished) parts.push('at ' + finished);
+  if (finished && started) {
+    parts.push('after running ' + formatSpan((Date.parse(last.finishedAt as string) - Date.parse(last.startedAt as string)) / 1000));
+  }
+  if (started) parts.push('having started at ' + started);
+  const said = parts.join(', ') + '.';
+  return said.charAt(0).toUpperCase() + said.slice(1);
 }
 
 export function podSaid(pod: Pod, at: Date): string {
