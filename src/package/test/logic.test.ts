@@ -300,8 +300,15 @@ test('no answer from the network is said in words of its own', async () => {
   // Not read again for a moment in the past, or where reading again is off.
   assert.equal(failureSaid(new NetworkError(), { at: '2026-12-10T09:30:00Z', pollSeconds: 15 }), said);
   assert.equal(failureSaid(new NetworkError(), { at: null, pollSeconds: 0 }), said);
-  // Any other failure says what it said before.
-  assert.equal(failureSaid(new ApiError(504, 'The dashboard api answered 504'), { at: null, pollSeconds: 15 }), 'The dashboard api answered 504');
+  // What the api answered with is said the same way, with or without words
+  // of the api's own on the end.
+  const gateway = new ApiError(504, 'The dashboard api answered 504');
+  assert.equal(failureSaid(gateway, { at: null, pollSeconds: 15 }), 'The dashboard api answered 504. Trying again every 15s.');
+  assert.equal(failureSaid(gateway, { at: '2026-12-10T09:30:00Z', pollSeconds: 15 }), 'The dashboard api answered 504');
+  assert.equal(
+    failureSaid(new ApiError(503, 'The dashboard api answered 503: the database is not answering'), { at: null, pollSeconds: 15 }),
+    'The dashboard api answered 503: the database is not answering. Trying again every 15s.',
+  );
 
   // Only the network's failure is one a reader can look into themselves.
   assert.equal(failureHint(new NetworkError()), 'Check your connection. WiFi turned off? Cheap ISP router crashed? Gardener cut the fibre line?');

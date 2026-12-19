@@ -38,13 +38,13 @@ export interface DashboardQuery {
   pollSeconds: number;
 }
 
-// What to say of a read that failed. Where the network gave no answer and
-// the read will be made again, it says so, and how often.
+// What to say of a read that failed. Where the read will be made again, it
+// says so, and how often.
 export function failureSaid(error: unknown, asked: { at: string | null; pollSeconds: number }): string {
   const said = error instanceof Error ? error.message : String(error);
   const again = asked.at === null && asked.pollSeconds > 0;
-  if (error instanceof NetworkError && again) return said + ' Trying again every ' + asked.pollSeconds + 's.';
-  return said;
+  if (!again) return said;
+  return said + (/[.!?]$/.test(said) ? '' : '.') + ' Trying again every ' + asked.pollSeconds + 's.';
 }
 
 // What the reader might look at themselves, where there is something.
