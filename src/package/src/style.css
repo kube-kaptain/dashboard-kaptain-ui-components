@@ -395,14 +395,28 @@
     border-bottom: 1px solid var(--rule);
     border-right: 1px solid var(--rule);
   }
-  .grid tbody tr:hover > td { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  /* Every other row that is showing is tinted, whatever kind of row it is, so
+     the eye can follow one across. No kind of row has a shade of its own. */
+  .grid tbody tr:nth-child(even) > td { background-color: color-mix(in srgb, var(--ink) 8%, transparent); }
+  /* The row under the mouse is darker than either, with a line above and a
+     line below it. The line above is the bottom edge of the row before, so
+     nothing moves. The lines are quieter than the outline of the cell under
+     the mouse, which stays the strongest thing on the row. */
+  .grid tbody tr:hover > td { background-color: color-mix(in srgb, var(--ink) 13%, transparent); }
+  .grid tbody tr:hover > td,
+  .grid tbody tr:has(+ tr:not(.r-product):hover) > td {
+    border-bottom-color: color-mix(in srgb, var(--ink) 55%, var(--surface));
+  }
 
   td.c-name { padding-left: 10px; white-space: nowrap; text-overflow: ellipsis; }
   td.c-kind { padding-left: 8px; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
   td.c-score, th.c-score { text-align: right; padding-right: 14px; }
   td.c-score { font-family: var(--mono); font-size: 12.5px; }
 
-  .r-product > td { border-top: 1px solid var(--rule-strong); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  .r-product > td { border-top: 1px solid var(--rule-strong); }
+  /* A product row has an edge of its own above it, so that is its line: the
+     row before is left alone, or the two edges together would be 2px. */
+  .grid tbody tr.r-product:hover > td { border-top-color: color-mix(in srgb, var(--ink) 55%, var(--surface)); }
   .r-product .nm { font-family: var(--cond); font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
   .r-workload .nm { font-family: var(--mono); font-size: 12.5px; }
   .is-child td.c-name { padding-left: 34px; }
@@ -415,7 +429,7 @@
 
   /* The pods of an opened workload: a little smaller and set back, so they read
      as belonging to the row above. */
-  .r-pod > td { background: color-mix(in srgb, var(--ink) 5%, transparent); border-bottom-style: dotted; }
+  .r-pod > td { border-bottom-style: dotted; }
   /* One step in from the workload's name, the same step a workload takes in
      from its product's. */
   .r-pod td.c-name { padding-left: 52px; }
