@@ -7,7 +7,7 @@
 // It fills the height its container gives it. The grid takes what is left
 // between the bars and scrolls inside itself, so the bars never move.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from './client';
 import type { DashboardClient, Fetch } from './client';
 import { Foot, Masthead, SignedOut, Tabs, Toolbar } from './components/Chrome';
@@ -142,6 +142,7 @@ export function Dashboard(props: DashboardProps) {
   const [resizing, setResizing] = useState(false);
   const [available, setAvailable] = useState(1200);
   const appRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
 
   const data = useDashboardData(client, {
     tab: view.tab,
@@ -220,6 +221,50 @@ export function Dashboard(props: DashboardProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // The detail sits over the bottom of the grid. The grid is told how tall
+  // it is, to leave that much room under its last row, and how much of
+  // itself has to stay showing above it: its header and one row.
+  const detailShown = selection !== null;
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return undefined;
+    const head = stage.querySelector<HTMLElement>('.grid thead');
+    const row = stage.querySelector<HTMLElement>('.grid tbody tr');
+    stage.style.setProperty('--detail-keep', (head ? head.offsetHeight : 0) + (row ? row.offsetHeight : 0) + 'px');
+    const detail = stage.querySelector<HTMLElement>('.detail');
+    if (!detail) {
+      stage.style.setProperty('--detail-height', '0px');
+      return undefined;
+    }
+    const measure = () => stage.style.setProperty('--detail-height', detail.offsetHeight + 'px');
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(detail);
+    return () => observer.disconnect();
+  }, [detailShown]);
+
+  // What was picked is brought into the strip of the grid left showing
+  // above the detail. Only when the pick changes: after that the grid is the
+  // reader's to scroll.
+  const picked = selection ? [selection.level, selection.unit, selection.workload, selection.environment, selection.pod].join('|') : '';
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !picked) return;
+    const wrap = stage.querySelector<HTMLElement>('.grid-wrap');
+    const detail = stage.querySelector<HTMLElement>('.detail');
+    const chosen = stage.querySelector('.grid .is-selected');
+    const row = chosen ? chosen.closest('tr') : null;
+    if (!wrap || !detail || !row) return;
+    const head = wrap.querySelector<HTMLElement>('.grid thead');
+    const box = wrap.getBoundingClientRect();
+    const top = box.top + (head ? head.offsetHeight : 0);
+    const bottom = box.bottom - detail.offsetHeight;
+    const at = row.getBoundingClientRect();
+    if (at.bottom > bottom) wrap.scrollTop += at.bottom - bottom;
+    else if (at.top < top) wrap.scrollTop -= top - at.top;
+  }, [picked]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -365,7 +410,7 @@ export function Dashboard(props: DashboardProps) {
               onStrategy={(strategy) => change({ strategy })}
               onHelp={() => setShowHelp(true)}
             />
-            <main className="stage">
+            <main className="stage" ref={stageRef}>
               <div className="grid-wrap">
                 {table ? (
                   <Grid
@@ -387,8 +432,8 @@ export function Dashboard(props: DashboardProps) {
                   <p className="loading">{overview.pipelines.length === 0 && overview.environments.length === 0 ? 'No environments are configured.' : 'Loading...'}</p>
                 )}
               </div>
+              {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
             </main>
-            {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
             <Foot table={table} onConfig={() => setShowConfig(true)} />
           </>
         ) : data.error || data.signedOut ? null : (
