@@ -13,6 +13,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import { timeSaid } from '../format';
 import { STEP, hoursAtValue, marksFor, sliderMax, valueAtHours } from '../timeline';
 
+// How long the glide back to now takes, in milliseconds: a second for each
+// week it has to come back over, and never less than a second.
+const GLIDE_MS_A_WEEK = 1000;
+const GLIDE_LEAST_MS = 1000;
+const HOURS_A_WEEK = 168;
+
 export interface TimeBarProps {
   // How far back history goes, in hours.
   spanHours: number;
@@ -58,7 +64,8 @@ export function TimeBar(props: TimeBarProps) {
       latest.current.onGlide(0);
       return;
     }
-    const duration = 350 + distance * 0.9;
+    const weeks = hoursAtValue(latest.current.marks, from) / HOURS_A_WEEK;
+    const duration = Math.max(GLIDE_LEAST_MS, weeks * GLIDE_MS_A_WEEK);
     let started: number | null = null;
     const step = (time: number) => {
       if (started === null) started = time;
