@@ -263,9 +263,21 @@ test('the sheets and the time bar draw', () => {
     <ConfigSheet config={configJson as unknown as Config} error={null} format="yaml" onFormat={nothing} onClose={nothing} />,
   );
   assert.ok(config.indexOf('pipelines:') >= 0);
-  const bar = renderToStaticMarkup(<TimeBar spanHours={200} hoursAgo={6} onHours={nothing} tracking onTracking={nothing} />);
+  const draw = (hoursAgo: number, tracking: boolean) =>
+    renderToStaticMarkup(
+      <TimeBar spanHours={200} hoursAgo={hoursAgo} onHours={nothing} onGlide={nothing} tracking={tracking} onTracking={nothing} />,
+    );
+  const bar = draw(6, false);
   assert.ok(bar.indexOf('6 hours ago') >= 0);
   assert.ok(bar.indexOf('1 week ago') >= 0);
+  assert.ok(bar.indexOf('Tracking <b>off</b>') >= 0);
+  // At now and following it.
+  const following = draw(0, true);
+  assert.ok(following.indexOf('Tracking <b>on</b>') >= 0);
+  assert.ok(following.indexOf('<output class="dk-time-label">now</output>') >= 0, following);
+  // Held at the instant it was paused: that is not now, and does not say so.
+  const paused = draw(0, false);
+  assert.ok(paused.indexOf('<output class="dk-time-label is-past">a moment ago</output>') >= 0, paused);
 });
 
 // Not examples: what dashboard-kaptain-api itself answered when it was run

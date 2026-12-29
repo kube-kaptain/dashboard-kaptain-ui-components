@@ -4,22 +4,24 @@
 // The time bar: a slider over the history the api holds, from its earliest
 // moment on the left to now on the right.
 //
-// Tracking on: the view belongs at now. Drag into the past and it holds for a
-// second after letting go, then glides back. Tracking off: it stays where it
-// is put.
+// Tracking on: the view is at now and follows it. Tracking off: the view
+// holds one moment. Moving the bar turns tracking off, and the view stays
+// where it was put. The button turns it off too, which holds the moment
+// shown, and turns it back on, which glides the bar back to now.
 
 import { useEffect, useMemo, useRef } from 'react';
 import { timeSaid } from '../format';
 import { STEP, hoursAtValue, marksFor, sliderMax, valueAtHours } from '../timeline';
-
-const HOLD_MS = 1000;
 
 export interface TimeBarProps {
   // How far back history goes, in hours.
   spanHours: number;
   // The moment shown, in hours before now. Zero is now.
   hoursAgo: number;
+  // The reader put the bar at a moment: it is to be held there.
   onHours: (hours: number) => void;
+  // The bar is on its way back to now, and has got this far.
+  onGlide: (hours: number) => void;
   tracking: boolean;
   onTracking: (tracking: boolean) => void;
 }
@@ -33,50 +35,48 @@ export function TimeBar(props: TimeBarProps) {
   const max = sliderMax(marks);
   const value = valueAtHours(marks, hoursAgo);
 
-  const timer = useRef<number | null>(null);
   const frame = useRef<number | null>(null);
   // What the glide back needs, as of the latest draw.
-  const latest = useRef({ marks, value, tracking, onHours: props.onHours });
-  latest.current = { marks, value, tracking, onHours: props.onHours };
+  const latest = useRef({ marks, value, onGlide: props.onGlide });
+  latest.current = { marks, value, onGlide: props.onGlide };
 
   function cancelReturn() {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
     if (frame.current !== null) {
       window.cancelAnimationFrame(frame.current);
       frame.current = null;
     }
   }
 
-  function returnToNow(delay: number) {
+  // Glide from where the bar is to now. Arriving is what makes the view
+  // follow now again, so a bar already there is told it has arrived.
+  function returnToNow() {
     cancelReturn();
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      const now = latest.current;
-      const top = sliderMax(now.marks);
-      const from = now.value;
-      const distance = top - from;
-      if (!now.tracking || distance <= 0) return;
-      const duration = 350 + distance * 0.9;
-      let started: number | null = null;
-      const step = (time: number) => {
-        if (started === null) started = time;
-        const progress = Math.min(1, (time - started) / duration);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        const at = progress >= 1 ? top : Math.round(from + distance * eased);
-        latest.current.onHours(hoursAtValue(latest.current.marks, at));
-        frame.current = progress < 1 ? window.requestAnimationFrame(step) : null;
-      };
-      frame.current = window.requestAnimationFrame(step);
-    }, delay);
+    const top = sliderMax(latest.current.marks);
+    const from = latest.current.value;
+    const distance = top - from;
+    if (distance <= 0) {
+      latest.current.onGlide(0);
+      return;
+    }
+    const duration = 350 + distance * 0.9;
+    let started: number | null = null;
+    const step = (time: number) => {
+      if (started === null) started = time;
+      const progress = Math.min(1, (time - started) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const at = progress >= 1 ? top : Math.round(from + distance * eased);
+      latest.current.onGlide(hoursAtValue(latest.current.marks, at));
+      frame.current = progress < 1 ? window.requestAnimationFrame(step) : null;
+    };
+    frame.current = window.requestAnimationFrame(step);
   }
 
   useEffect(() => cancelReturn, []);
 
   const disabled = marks.length < 2;
   const ticks = marks.slice().reverse();
+  // A held moment is not now, however lately it was held.
+  const said = tracking || hoursAgo >= 1 / 60 ? timeSaid(hoursAgo) : 'a moment ago';
 
   return (
     <div className="timebar">
@@ -84,12 +84,15 @@ export function TimeBar(props: TimeBarProps) {
         type="button"
         className={'track-btn' + (tracking ? ' is-on' : '')}
         aria-pressed={tracking}
-        title="On: the view returns to now a second after you let go. Off: it stays where you put it."
+        title="On: the view follows now. Off: it holds the moment shown. Moving the bar turns it off."
         onClick={() => {
-          props.onTracking(!tracking);
-          latest.current.tracking = !tracking;
-          if (!tracking) returnToNow(0);
-          else cancelReturn();
+          if (tracking) {
+            cancelReturn();
+            props.onTracking(false);
+          } else {
+            props.onTracking(true);
+            returnToNow();
+          }
         }}
       >
         Tracking <b>{tracking ? 'on' : 'off'}</b>
@@ -109,12 +112,6 @@ export function TimeBar(props: TimeBarProps) {
             cancelReturn();
             props.onHours(hoursAtValue(marks, Number(event.target.value)));
           }}
-          onPointerUp={() => {
-            if (latest.current.tracking) returnToNow(HOLD_MS);
-          }}
-          onKeyUp={() => {
-            if (latest.current.tracking) returnToNow(HOLD_MS);
-          }}
         />
         <div className="time-ticks">
           {disabled ? (
@@ -128,7 +125,6 @@ export function TimeBar(props: TimeBarProps) {
                 onClick={() => {
                   cancelReturn();
                   props.onHours(mark.hoursAgo);
-                  if (latest.current.tracking) returnToNow(HOLD_MS);
                 }}
               >
                 {mark.label}
@@ -139,7 +135,7 @@ export function TimeBar(props: TimeBarProps) {
       </div>
       <div className="time-now">
         <span className="cap">As of</span>
-        <output className={'dk-time-label' + (hoursAgo === 0 ? '' : ' is-past')}>{timeSaid(hoursAgo)}</output>
+        <output className={'dk-time-label' + (tracking && hoursAgo === 0 ? '' : ' is-past')}>{said}</output>
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ import defaultLogo from './kaptain-logo.png';
 import { columnWidths, visibleRows } from './rows';
 import type { Mode } from './rows';
 import { buildTable } from './table';
+import { glidingAt, heldAt, pausedAt } from './timeline';
 import type { Config } from './types';
 import { useDashboardData } from './useDashboardData';
 import { DEFAULT_VIEW } from './view';
@@ -69,7 +70,6 @@ interface Remembered {
   widths?: Record<string, number>;
   configFormat?: ConfigFormat;
   oneEnvironment?: string | null;
-  tracking?: boolean;
   theme?: ThemeChoice;
 }
 
@@ -127,8 +127,9 @@ export function Dashboard(props: DashboardProps) {
   const [widths, setWidths] = useState<Record<string, number>>(saved.widths || {});
   const [configFormat, setConfigFormat] = useState<ConfigFormat>(saved.configFormat === 'json' ? 'json' : 'yaml');
   const [oneEnvironment, setOneEnvironment] = useState<string | null>(saved.oneEnvironment || null);
-  // A link to a moment in the past should stay there.
-  const [tracking, setTracking] = useState<boolean>(initial.at ? false : saved.tracking !== false);
+  // Tracking is on exactly when no moment is held: a link to a moment holds
+  // it, and a page opened without one is at now and follows it.
+  const [tracking, setTracking] = useState<boolean>(!initial.at);
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(saved.theme || 'auto');
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
 
@@ -165,10 +166,9 @@ export function Dashboard(props: DashboardProps) {
       widths,
       configFormat,
       oneEnvironment,
-      tracking,
       theme: themeChoice,
     });
-  }, [storageKey, view.tab, view.mode, view.strategy, view.sortKey, view.sortDir, widths, configFormat, oneEnvironment, tracking, themeChoice]);
+  }, [storageKey, view.tab, view.mode, view.strategy, view.sortKey, view.sortDir, widths, configFormat, oneEnvironment, themeChoice]);
 
   const onViewChange = useRef(props.onViewChange);
   onViewChange.current = props.onViewChange;
@@ -369,8 +369,23 @@ export function Dashboard(props: DashboardProps) {
     });
   }
 
-  function showHours(hours: number) {
-    setMoment(hours <= 0 ? null : latestMs - hours * 3600000);
+  // The reader put the time bar somewhere, by dragging it or by a mark: the
+  // view holds that moment, and no longer follows now.
+  function holdHours(hours: number) {
+    setTracking(false);
+    setMoment(heldAt(hours, latestMs));
+  }
+
+  // The time bar on its way back to now.
+  function glideHours(hours: number) {
+    setMoment(glidingAt(hours, latestMs));
+  }
+
+  // The tracking button. Off holds the moment shown. On leaves the moment
+  // to the time bar, which glides back to now.
+  function track(on: boolean) {
+    setTracking(on);
+    if (!on) setMoment(pausedAt(moment, latestMs));
   }
 
   return (
@@ -455,7 +470,7 @@ export function Dashboard(props: DashboardProps) {
       </div>
 
       {overview ? (
-        <TimeBar spanHours={spanHours} hoursAgo={hoursAgo} onHours={showHours} tracking={tracking} onTracking={setTracking} />
+        <TimeBar spanHours={spanHours} hoursAgo={hoursAgo} onHours={holdHours} onGlide={glideHours} tracking={tracking} onTracking={track} />
       ) : null}
     </div>
   );

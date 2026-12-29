@@ -68,3 +68,29 @@ export function valueAtHours(marks: Mark[], hours: number): number {
   }
   return 0;
 }
+
+// --- Tracking ----------------------------------------------------------------
+//
+// The view is either at now, following it as it moves on, or holding one
+// moment. Tracking is on exactly when no moment is held. A moment is given
+// in milliseconds, and no moment at all means now.
+
+const HOUR_MS = 3600000;
+
+// The reader put the bar so many hours back: that moment is held. Put at now,
+// it is the now of this instant that is held, and it falls behind from here.
+export function heldAt(hoursAgo: number, latestMs: number): number {
+  return latestMs - Math.max(0, hoursAgo) * HOUR_MS;
+}
+
+// The bar on its way back to now. Until it arrives it shows moments in the
+// past. Arrived, it holds none: the view is at now again, and follows it.
+export function glidingAt(hoursAgo: number, latestMs: number): number | null {
+  return hoursAgo <= 0 ? null : latestMs - hoursAgo * HOUR_MS;
+}
+
+// Tracking turned off by its button: the moment being shown is held, which
+// for a view at now is the now of this instant. A moment already held stays.
+export function pausedAt(moment: number | null, latestMs: number): number {
+  return moment === null ? latestMs : moment;
+}

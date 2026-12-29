@@ -14,7 +14,7 @@ import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibl
 import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
 import type { DataCell } from '../src/table';
-import { hoursAtValue, marksFor, sliderMax, valueAtHours } from '../src/timeline';
+import { glidingAt, heldAt, hoursAtValue, marksFor, pausedAt, sliderMax, valueAtHours } from '../src/timeline';
 import type { Grid, Overview } from '../src/types';
 import { failureHint, failureSaid } from '../src/useDashboardData';
 import { viewFromQuery, viewToQuery, DEFAULT_VIEW } from '../src/view';
@@ -259,6 +259,22 @@ test('the time bar maps places to moments and back', () => {
     const back = hoursAtValue(marks, valueAtHours(marks, hours));
     assert.ok(Math.abs(back - hours) <= Math.max(0.1, hours * 0.05), hours + ' came back as ' + back);
   });
+});
+
+test('the view follows now or holds a moment, and never neither', () => {
+  const latest = Date.parse('2026-12-10T09:30:00Z');
+  const hour = 3600000;
+  // The bar put six hours back: that moment is held.
+  assert.equal(heldAt(6, latest), latest - 6 * hour);
+  // Put at now, it is this instant that is held, not now as it moves on.
+  assert.equal(heldAt(0, latest), latest);
+  assert.equal(heldAt(-1, latest), latest);
+  // Gliding back, it shows the past until it arrives, and then holds nothing.
+  assert.equal(glidingAt(2, latest), latest - 2 * hour);
+  assert.equal(glidingAt(0, latest), null);
+  // Paused by the button: now becomes this instant, and a held moment stays.
+  assert.equal(pausedAt(null, latest), latest);
+  assert.equal(pausedAt(latest - 6 * hour, latest), latest - 6 * hour);
 });
 
 test('a view survives a trip through a query string', () => {
