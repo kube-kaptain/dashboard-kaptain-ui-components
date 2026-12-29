@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, NetworkError, SignedOutError, createClient } from '../src/client';
 import type { Fetch } from '../src/client';
-import { compareVersions, formatCpu, formatHours, formatMoment, formatSize, formatSpan, timeSaid } from '../src/format';
+import { compareVersions, formatCpu, formatHours, formatMoment, formatMoments, formatSize, formatSpan, timeSaid } from '../src/format';
 import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
@@ -162,7 +162,12 @@ test('counts and sums are made from what the grid holds', () => {
   const pods = (web.cells[1] as DataCell).pods;
   const summary = aggregate(pods, table.at);
   assert.equal(summary.pods, pods.length);
-  assert.equal(summary.disk.use, null);
+  // Both pods say what they have on disk, and neither claims a volume.
+  assert.equal(summary.disk.use, 31457280 + 5242880);
+  assert.equal(summary.disk.volumeUse, null);
+  // No pod said: the sum is not nought, it is not known.
+  const dev = aggregate((web.cells[0] as DataCell).pods, table.at);
+  assert.equal(dev.disk.use, null);
   assert.ok(summary.cpu.request > 0);
 });
 
@@ -197,6 +202,16 @@ test('amounts and times read well', () => {
   assert.equal(formatMoment('2026-03-22T09:00:00+02:00'), '22nd Mar 2026, 07:00 UTC');
   assert.equal(formatMoment('2026-03-13T09:00:00Z'), '13th Mar 2026, 09:00 UTC');
   assert.equal(formatMoment(undefined), null);
+  // Two moments are written to the minute where that tells them apart, and
+  // to the second where they fall in the same minute.
+  assert.deepEqual(formatMoments('2026-12-20T14:31:07Z', '2026-12-21T11:02:40Z'), [
+    '20th Dec 2026, 14:31 UTC',
+    '21st Dec 2026, 11:02 UTC',
+  ]);
+  assert.deepEqual(formatMoments('2026-12-10T09:31:00Z', '2026-12-10T09:31:30Z'), [
+    '10th Dec 2026, 09:31:00 UTC',
+    '10th Dec 2026, 09:31:30 UTC',
+  ]);
 });
 
 test('a last restart says what is known of it, and no more', () => {

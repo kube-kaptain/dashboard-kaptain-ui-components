@@ -607,6 +607,24 @@
   }
   .h-note { margin-left: 6px; font-family: var(--sans); font-weight: 400; letter-spacing: 0; text-transform: none; }
 
+  /* Use that was read at another time than the one shown. It is a wrong
+     number if taken for this moment's, so it is said where it cannot be
+     missed: bold, on a band of the dashboard's red, a red mark at each end. */
+  .use-elsewhen {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 14px;
+    padding: 7px 10px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--st-broken) 14%, var(--surface));
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .use-elsewhen i { flex: none; color: var(--st-broken); font-style: normal; font-size: 18px; font-weight: 800; line-height: 1; }
+
   .meter { margin-bottom: 20px; }
   .meter:last-of-type { margin-bottom: 14px; }
   .meter-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }

@@ -51,8 +51,8 @@ function twoDigits(amount: number): string {
 }
 
 // A moment written out, in UTC: 25th Jan 2026, 13:45 UTC. Null when it is
-// not known.
-export function formatMoment(text: string | undefined): string | null {
+// not known. With seconds where a minute is too coarse to tell two apart.
+export function formatMoment(text: string | undefined, seconds = false): string | null {
   if (!text) return null;
   const moment = new Date(text);
   if (Number.isNaN(moment.getTime())) return null;
@@ -66,8 +66,17 @@ export function formatMoment(text: string | undefined): string | null {
     twoDigits(moment.getUTCHours()) +
     ':' +
     twoDigits(moment.getUTCMinutes()) +
+    (seconds ? ':' + twoDigits(moment.getUTCSeconds()) : '') +
     ' UTC'
   );
+}
+
+// Two moments written out to be told apart: to the minute, or to the second
+// where they fall in the same minute.
+export function formatMoments(first: string, second: string): [string, string] {
+  const coarse = [formatMoment(first), formatMoment(second)];
+  const fine = coarse[0] === coarse[1];
+  return [formatMoment(first, fine) || first, formatMoment(second, fine) || second];
 }
 
 export function formatScore(score: number): string {

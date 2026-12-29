@@ -160,6 +160,82 @@ test('the detail speaks for a product, a workload and a pod', () => {
   assert.ok(gone.indexOf('Nothing to show here') >= 0);
 });
 
+test('use that is not of the moment shown is said to be, above the meters', () => {
+  const base = { unit: 'shop-product', environment: 'run-shop-test' };
+  const web = buildTable(grid, overview.statuses).groups[1].workloads[0];
+  const draw = (document: GridDocument, level: 'product' | 'workload', pod: string | null) =>
+    renderToStaticMarkup(
+      <Detail
+        table={buildTable(document, overview.statuses)}
+        selection={{ ...base, level, workload: level === 'product' ? null : web.id, pod }}
+        onSelect={nothing}
+      />,
+    );
+  const warning = 'Not from this moment. Data from 9th Dec 2026, 14:31 UTC vs requested at 10th Dec 2026, 09:30 UTC.';
+
+  // The api says the use is of the moment: nothing is said.
+  assert.ok(draw(grid, 'workload', 'shop-web-7c9d5b6f4d-x2k8q').indexOf('Not from this moment') < 0);
+
+  // The api says test's use was read the day before.
+  const stale = JSON.parse(JSON.stringify(grid)) as GridDocument;
+  stale.columns[1].useReadAt = '2026-12-09T14:31:00Z';
+  stale.columns[1].useIsCurrent = false;
+  // For a pod, for its workload and for its product, and before the meters.
+  [draw(stale, 'workload', 'shop-web-7c9d5b6f4d-x2k8q'), draw(stale, 'workload', null), draw(stale, 'product', null)].forEach((drawn) => {
+    assert.ok(drawn.indexOf(warning) >= 0, drawn);
+    assert.ok(drawn.indexOf(warning) < drawn.indexOf('class="meter"'));
+  });
+  // Another environment's use is of the moment, and says nothing.
+  const dev = renderToStaticMarkup(
+    <Detail
+      table={buildTable(stale, overview.statuses)}
+      selection={{ unit: 'shop-product', environment: 'run-shop-dev', level: 'product', workload: null, pod: null }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(dev.indexOf('Not from this moment') < 0);
+});
+
+test('disk use shows where an agent sends it, with what is used of a volume', () => {
+  const base = { unit: 'shop-product', environment: 'run-shop-test' };
+  const withDisk = JSON.parse(JSON.stringify(grid)) as GridDocument;
+  const web = buildTable(withDisk, overview.statuses).groups[1].workloads[0];
+  const pod = renderToStaticMarkup(
+    <Detail
+      table={buildTable(withDisk, overview.statuses)}
+      selection={{ ...base, level: 'workload', workload: web.id, pod: 'shop-web-7c9d5b6f4d-x2k8q' }}
+      onSelect={nothing}
+    />,
+  );
+  // 31457280 bytes of the 100Mi it asks for.
+  assert.ok(pod.indexOf('using 30Mi · request 100Mi · limit 200Mi') >= 0, pod);
+
+  // A pod with a volume claim, and what is used of it.
+  const claimed = withDisk.units[1].workloads[0].cells['run-shop-test'].pods[0];
+  claimed.resources!.disk = { use: 2097152, volume: 10737418240, volumeUse: 4294967296 };
+  const volume = renderToStaticMarkup(
+    <Detail
+      table={buildTable(withDisk, overview.statuses)}
+      selection={{ ...base, level: 'workload', workload: web.id, pod: claimed.name }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(volume.indexOf('volume using 4Gi of 10Gi') >= 0, volume);
+
+  // An agent that sends no disk use: the meter says so, as before.
+  delete claimed.resources!.disk!.use;
+  delete claimed.resources!.disk!.volumeUse;
+  const without = renderToStaticMarkup(
+    <Detail
+      table={buildTable(withDisk, overview.statuses)}
+      selection={{ ...base, level: 'workload', workload: web.id, pod: claimed.name }}
+      onSelect={nothing}
+    />,
+  );
+  assert.ok(without.indexOf('use not collected') >= 0);
+  assert.ok(without.indexOf('volume 10Gi') >= 0);
+});
+
 test('the tabs, toolbar and key draw from the overview and the grid', () => {
   const table = buildTable(grid, overview.statuses);
   const tabs = renderToStaticMarkup(

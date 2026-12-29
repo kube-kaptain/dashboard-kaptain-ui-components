@@ -79,6 +79,10 @@ export interface GridColumn {
   state: EnvironmentState;
   version?: string;
   lastReportAt?: string;
+  // When the use given for its pods was read, and whether that is the
+  // reading that held at the moment shown. Both or neither.
+  useReadAt?: string;
+  useIsCurrent?: boolean;
   deploy?: {
     state?: 'deploying' | 'stable' | 'failed' | 'interrupted';
     version?: string;
@@ -139,7 +143,9 @@ export interface Pod {
   resources?: {
     cpu?: Resource;
     memory?: Resource;
-    disk?: { request?: number; limit?: number; volume?: number };
+    // Request, limit and use are ephemeral storage. Volume and its use are
+    // the pod's volume claims.
+    disk?: { request?: number; limit?: number; use?: number; volume?: number; volumeUse?: number };
   };
 }
 

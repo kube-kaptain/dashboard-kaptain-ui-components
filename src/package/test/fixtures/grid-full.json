@@ -1,5 +1,5 @@
 {
-  "apiVersion": "kaptain.org/dashboard-grid/1.2",
+  "apiVersion": "kaptain.org/dashboard-grid/1.4",
   "at": "2026-12-10T09:30:20Z",
   "scope": {
     "kind": "pipeline",
@@ -41,6 +41,8 @@
       "state": "reporting",
       "version": "1.8.1",
       "lastReportAt": "2026-12-10T09:30:02Z",
+      "useReadAt": "2026-12-10T09:30:02Z",
+      "useIsCurrent": true,
       "deploy": {
         "state": "stable",
         "version": "1.8.1",
@@ -59,6 +61,8 @@
       "state": "reporting",
       "version": "1.8.0",
       "lastReportAt": "2026-12-10T09:30:00Z",
+      "useReadAt": "2026-12-10T09:30:00Z",
+      "useIsCurrent": true,
       "deploy": {
         "state": "stable",
         "version": "1.8.0",
@@ -259,7 +263,8 @@
                     },
                     "disk": {
                       "request": 104857600,
-                      "limit": 209715200
+                      "limit": 209715200,
+                      "use": 31457280
                     }
                   }
                 },
@@ -293,7 +298,8 @@
                     },
                     "disk": {
                       "request": 104857600,
-                      "limit": 209715200
+                      "limit": 209715200,
+                      "use": 5242880
                     }
                   }
                 }
