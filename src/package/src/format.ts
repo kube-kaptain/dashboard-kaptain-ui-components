@@ -39,35 +39,129 @@ export function formatSpan(seconds: number): string {
   return Math.floor(hours / 24) + 'd ' + (hours % 24) + 'h';
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function ordinal(day: number): string {
   if (day % 100 >= 11 && day % 100 <= 13) return day + 'th';
   return day + (['th', 'st', 'nd', 'rd'][day % 10] || 'th');
 }
 
-function twoDigits(amount: number): string {
+export function twoDigits(amount: number): string {
   return (amount < 10 ? '0' : '') + amount;
 }
 
-// A moment written out, in UTC: 25th Jan 2026, 13:45 UTC. Null when it is
-// not known.
-export function formatMoment(text: string | undefined): string | null {
+// Which clock times are written by: UTC, or the reader's own.
+export type Zone = 'utc' | 'local';
+
+// The zone every time on the page is written in, unless one is asked for by
+// name. It is the reader's choice, the one for the whole page, and is set
+// by the dashboard as it draws: so it is kept here, where what writes a
+// time finds it, and not handed down through everything that might.
+let pageZone: Zone = 'utc';
+
+export function setZone(zone: Zone): void {
+  pageZone = zone;
+}
+
+export function zoneInForce(): Zone {
+  return pageZone;
+}
+
+export interface MomentParts {
+  year: number;
+  // 0 is January.
+  month: number;
+  date: number;
+  // 0 is Sunday.
+  day: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+// A moment as its date and time of day in a zone.
+export function partsOf(ms: number, zone: Zone = pageZone): MomentParts {
+  const moment = new Date(ms);
+  if (zone === 'local') {
+    return {
+      year: moment.getFullYear(),
+      month: moment.getMonth(),
+      date: moment.getDate(),
+      day: moment.getDay(),
+      hours: moment.getHours(),
+      minutes: moment.getMinutes(),
+      seconds: moment.getSeconds(),
+    };
+  }
+  return {
+    year: moment.getUTCFullYear(),
+    month: moment.getUTCMonth(),
+    date: moment.getUTCDate(),
+    day: moment.getUTCDay(),
+    hours: moment.getUTCHours(),
+    minutes: moment.getUTCMinutes(),
+    seconds: moment.getUTCSeconds(),
+  };
+}
+
+// How far ahead of UTC a zone is at a moment, in minutes.
+export function minutesAhead(ms: number, zone: Zone = pageZone): number {
+  return zone === 'local' ? -new Date(ms).getTimezoneOffset() : 0;
+}
+
+// What a zone is called at a moment: UTC, or how far the reader's own clock
+// is from it, as in UTC+13 or UTC-3:30.
+export function zoneSaid(ms: number, zone: Zone = pageZone): string {
+  const ahead = minutesAhead(ms, zone);
+  if (zone === 'utc') return 'UTC';
+  const away = Math.abs(ahead);
+  return 'UTC' + (ahead < 0 ? '-' : '+') + Math.floor(away / 60) + (away % 60 ? ':' + twoDigits(away % 60) : '');
+}
+
+// A moment written out: 25th Jan 2026, 13:45 UTC. Null when it is not
+// known. With seconds where a minute is too coarse to tell two apart. In
+// the page's zone, unless another is asked for.
+export function formatMoment(text: string | undefined, seconds = false, zone: Zone = pageZone): string | null {
   if (!text) return null;
-  const moment = new Date(text);
-  if (Number.isNaN(moment.getTime())) return null;
+  const ms = new Date(text).getTime();
+  if (Number.isNaN(ms)) return null;
+  const parts = partsOf(ms, zone);
   return (
-    ordinal(moment.getUTCDate()) +
+    ordinal(parts.date) +
     ' ' +
-    MONTHS[moment.getUTCMonth()] +
+    MONTHS[parts.month] +
     ' ' +
-    moment.getUTCFullYear() +
+    parts.year +
     ', ' +
-    twoDigits(moment.getUTCHours()) +
+    twoDigits(parts.hours) +
     ':' +
-    twoDigits(moment.getUTCMinutes()) +
-    ' UTC'
+    twoDigits(parts.minutes) +
+    (seconds ? ':' + twoDigits(parts.seconds) : '') +
+    ' ' +
+    zoneSaid(ms, zone)
   );
+}
+
+// A moment as a date and time input takes and gives it, to the minute, in
+// a zone: 2026-01-25T13:45. And the moment such a value means there, or
+// null if it is not one.
+export function toInputValue(ms: number, zone: Zone = pageZone): string {
+  const parts = partsOf(ms, zone);
+  return parts.year + '-' + twoDigits(parts.month + 1) + '-' + twoDigits(parts.date) + 'T' + twoDigits(parts.hours) + ':' + twoDigits(parts.minutes);
+}
+
+export function fromInputValue(value: string, zone: Zone = pageZone): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
+  const ms = zone === 'local' ? new Date(value.slice(0, 16)).getTime() : Date.parse(value.slice(0, 16) + ':00Z');
+  return Number.isNaN(ms) ? null : ms;
+}
+
+// Two moments written out to be told apart: to the minute, or to the second
+// where they fall in the same minute.
+export function formatMoments(first: string, second: string): [string, string] {
+  const coarse = [formatMoment(first), formatMoment(second)];
+  const fine = coarse[0] === coarse[1];
+  return [formatMoment(first, fine) || first, formatMoment(second, fine) || second];
 }
 
 export function formatScore(score: number): string {

@@ -55,12 +55,17 @@
   --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Arial Narrow", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* The component fills the height its container gives it. The grid takes
-     whatever is left between the bars and scrolls inside itself. */
+     whatever is left between the bars and scrolls inside itself. Where the
+     container is too short for the bars and the grid's least height, as on
+     a phone, the whole of it scrolls down, so that nothing is cut off out
+     of reach. Sideways it is the part above the time bar that scrolls, not
+     this: the time bar stays as wide as the screen and stays on it. */
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--sans);
@@ -105,12 +110,23 @@
   button { cursor: pointer; }
   code { font-family: var(--mono); font-size: 0.92em; }
 
-  /* The page is one screen high. The grid takes whatever height is left and
-     scrolls inside itself, so the bars above and below it never move. */
+  /* The page is one screen high where the screen has the room. The grid
+     takes whatever height is left and scrolls inside itself, so the bars
+     above and below it never move. This part grows to fill the screen and
+     never shrinks below what its bars and the grid's least height need: on
+     a screen too short for that the page is taller than the screen, and the
+     time bar, which comes after this, is pushed down with it. Where the
+     screen is narrower than the least width, this is what scrolls sideways. */
+  .dk-wide {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
   .dk-app {
-    flex: 1;
-    min-height: 0;
-    min-width: 760px;
+    flex: 1 0 auto;
+    min-width: 826px;
     display: flex;
     flex-direction: column;
     padding: 0 20px;
@@ -146,6 +162,7 @@
 
 
   .mast-tools { display: flex; align-items: center; gap: 10px; }
+  .mast-tools .btn-quiet { padding: 7px 10px; white-space: nowrap; }
 
   .dk-filter {
     width: 210px;
@@ -308,7 +325,11 @@
 
   /* --- Grid ----------------------------------------------------------------- */
 
-  .stage { flex: 1; min-height: 120px; display: flex; }
+  /* The grid's least height is enough for its header, a few rows and a
+     detail over them. A screen with less than that scrolls as a whole. It
+     starts from nothing and takes what is left, so that what it holds, a
+     table of any length, never counts toward how tall the page has to be. */
+  .stage { position: relative; flex: 1 1 0px; min-height: 300px; display: flex; }
 
   .grid-wrap {
     flex: 1;
@@ -318,6 +339,9 @@
     border: 1px solid var(--ink);
     border-radius: 2px;
   }
+  /* Room under the last row, as tall as the detail sitting over the grid, so
+     that any row can be scrolled clear of it. */
+  .grid-wrap::after { content: ""; display: block; height: var(--detail-height, 0px); }
 
   /* Fixed layout: every column is exactly as wide as its <col> says, which is
      what makes dragging a column edge work. */
@@ -520,12 +544,16 @@
 
   /* --- Detail --------------------------------------------------------------- */
 
-  /* Docked under the grid. The grid gives up height to it and keeps its scroll
-     position, so the top of the list stays where it was. */
+  /* Over the bottom of the grid, which keeps its height and its place when
+     this opens and closes. It is as tall as what it holds, up to all of the
+     grid but its header and one row: the row that was picked. */
   .detail {
-    flex: none;
-    max-height: 40vh;
-    margin-top: 8px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    max-height: calc(100% - var(--detail-keep, 66px));
     overflow: auto;
     background: var(--raised);
     border: 1px solid var(--ink);
@@ -603,6 +631,24 @@
   }
   .h-note { margin-left: 6px; font-family: var(--sans); font-weight: 400; letter-spacing: 0; text-transform: none; }
 
+  /* Use that was read at another time than the one shown. It is a wrong
+     number if taken for this moment's, so it is said where it cannot be
+     missed: bold, on a band of the dashboard's red, a red mark at each end. */
+  .use-elsewhen {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 14px;
+    padding: 7px 10px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--st-broken) 14%, var(--surface));
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .use-elsewhen i { flex: none; color: var(--st-broken); font-style: normal; font-size: 18px; font-weight: 800; line-height: 1; }
+
   .meter { margin-bottom: 20px; }
   .meter:last-of-type { margin-bottom: 14px; }
   .meter-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
@@ -660,7 +706,6 @@
     margin: 8px 0;
   }
   .legend { display: flex; flex-wrap: wrap; gap: 6px; }
-  .foot-end { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 
   .chip {
     display: inline-flex;
@@ -693,16 +738,96 @@
 
   /* --- Time bar ------------------------------------------------------------- */
 
+  /* As wide as the screen, whatever the page above it is doing. How it is
+     laid out goes by its own width, not the screen's, so that it is right
+     wherever the dashboard is put. */
   .timebar {
     flex: none;
+    position: relative;
+    container: timebar / inline-size;
+    background: var(--raised);
+    border-top: 2px solid var(--ink);
+  }
+  .timebar-in {
     display: flex;
     align-items: center;
     gap: 20px;
     padding: 8px 20px 7px;
+  }
+
+  /* What is to the left of the slider: the buttons, and over them, where
+     there is room, the window's two ends. */
+  .time-left { flex: none; display: flex; flex-direction: column; gap: 7px; }
+  .time-buttons { display: flex; align-items: center; gap: 10px; }
+  .time-ends { display: grid; gap: 3px; }
+  .time-end { display: flex; align-items: center; gap: 6px; }
+  .time-end .cap { width: 36px; }
+  .time-end input {
+    padding: 1px 4px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+  &[data-theme="dark"] .time-end input { color-scheme: dark; }
+
+  /* The change before the moment shown, and the one after. */
+  .step-pick { flex: none; display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 2px; overflow: hidden; }
+  .step-pick button {
+    width: 27px;
+    padding: 5px 0;
+    background: var(--surface);
+    border: 0;
+    border-right: 1px solid var(--rule-strong);
+    font-size: 17px;
+    line-height: 17px;
+    color: var(--ink-2);
+  }
+  .step-pick button:last-child { border-right: 0; }
+  .step-pick button:hover:not(:disabled), .shift-btn:hover:not(:disabled) { color: var(--accent); }
+  .step-pick button:disabled, .shift-btn:disabled { color: var(--rule-strong); cursor: default; }
+
+  /* What the bar has no room to show, behind one button: only where it has none. */
+  .menu-btn {
+    display: none;
+    flex: none;
+    width: 32px;
+    padding: 5px 0;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-weight: 700;
+    line-height: 17px;
+    color: var(--ink-2);
+  }
+  .menu-btn.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  /* It opens over the page, on top of the bar. A tap anywhere above the
+     bar is on what lies behind it, and closes it. */
+  .time-menu-back { position: absolute; left: 0; right: 0; bottom: 100%; height: 100vh; z-index: 5; }
+  /* The way out that is looked for first: at its top right corner. */
+  .time-menu-x { position: absolute; top: 4px; right: 4px; padding: 6px 12px; font-size: 18px; line-height: 20px; }
+  .time-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    z-index: 6;
+    display: grid;
+    gap: 12px;
+    padding: 12px 14px 14px;
     background: var(--raised);
     border-top: 2px solid var(--ink);
   }
-  .timebar:empty { display: none; }
+  .time-menu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  .time-menu-row > .cap { min-width: 62px; }
+  .time-menu-ends { display: grid; gap: 8px; }
+  .time-menu .time-end .cap { width: 62px; }
+  /* No smaller than this, or a phone zooms the page in to type in it. */
+  .time-menu .time-end input { padding: 4px 6px; font-size: 16px; }
+  .time-menu .zoom-out { margin: 0; padding: 4px 10px; font-size: 12.5px; }
+  .time-menu-note { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
 
   .track-btn {
     flex: none;
@@ -715,27 +840,319 @@
     letter-spacing: 0.04em;
     color: var(--ink-2);
   }
-  .track-btn b { font-family: var(--mono); font-weight: 500; }
+  /* As wide for "Static" as for "Tracking", so the slider beside the button
+     does not change length when moving it stops the tracking. */
+  .track-btn { width: 86px; text-align: center; }
   .track-btn.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-  .track-btn.is-on b { color: var(--accent); }
 
-  .time-rail { flex: 1; min-width: 0; }
-  .dk-time { display: block; width: 100%; margin: 0; accent-color: var(--accent); }
-  .time-ticks { display: flex; justify-content: space-between; margin-top: 2px; }
+  /* The scale: one word that flips, as wide for either. */
+  .scale-flip {
+    flex: none;
+    width: 104px;
+    padding: 5px 11px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-family: var(--cond);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+    text-align: center;
+  }
+  .scale-flip:hover { color: var(--ink); border-color: var(--accent); }
+
+  .time-rail { position: relative; flex: 1; min-width: 0; }
+  /* A window has an arrow at each end, to move it along: the slider, its
+     marks and the graph all give up the same room for them, so a moment is
+     still at the one place across in each. */
+  .timebar.has-shifts .time-rail { padding: 0 28px; }
+  .shift-btn {
+    position: absolute;
+    top: -2px;
+    width: 24px;
+    height: 20px;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-size: 18px;
+    line-height: 1;
+    color: var(--ink-2);
+  }
+  .shift-btn.is-earlier { left: 0; }
+  .shift-btn.is-later { right: 0; }
+  .shift-btn:hover:not(:disabled) { border-color: var(--accent); }
+  .timebar.has-graph .shift-btn { top: 18px; height: 58px; }
+  /* Back to the whole of history, from a window. With a graph it sits at
+     the end of the line of words over it, which leave it room. With none
+     it has a line of its own over the slider. */
+  .zoom-out {
+    display: block;
+    margin: 0 8px 4px auto;
+    padding: 0 7px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .zoom-out:hover { color: var(--accent); border-color: var(--accent); }
+  .timebar.has-graph .time-rail > .zoom-out { position: absolute; top: -2px; right: 0; margin: 0 8px 0 0; }
+  .timebar.has-graph.has-shifts .time-rail > .zoom-out { right: 28px; }
+  .timebar.has-graph.is-windowed .tg-said { padding-right: 84px; }
+  /* A sideways drag that starts on the slider is the slider's, and never
+     scrolls the page. Up and down from it still does. */
+  .dk-time { display: block; width: 100%; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+  /* Each mark stands under the place the slider's thumb is at for it: the
+     thumb travels from half its width in at one end to half its width in
+     at the other. The marks at the two ends keep to the edges. */
+  .time-ticks { position: relative; height: 15px; margin-top: 2px; }
   .time-tick {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
     padding: 0;
     background: none;
     border: 0;
     font-family: var(--mono);
     font-size: 10.5px;
+    line-height: 15px;
     color: var(--ink-3);
+    white-space: nowrap;
   }
+  .time-tick.is-first { left: 0; transform: none; }
+  .time-tick.is-last { right: 0; transform: none; }
   .time-tick:hover { color: var(--ink); }
   .time-tick.is-here { color: var(--accent); font-weight: 500; }
+  .tick-short { display: none; }
 
-  .time-now { flex: none; display: flex; align-items: baseline; gap: 8px; min-width: 150px; }
-  .dk-time-label { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+  /* As wide as the longest thing it says, always: were it to grow and shrink
+     with its words, the slider beside it would change length under a drag. */
+  .time-now { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .time-as-of { display: flex; align-items: baseline; gap: 8px; }
+  .zone-pick .seg button { padding: 2px 8px; font-size: 12px; }
+  .dk-time-label { display: inline-block; width: 19ch; font-family: var(--mono); font-size: 13px; color: var(--ink-2); white-space: nowrap; }
   .dk-time-label.is-past { color: var(--accent); font-weight: 500; }
+
+  /* The graph over the slider. With it there the rail is the tallest thing
+     in the bar, and what is beside it sits level with the slider, not
+     half way up the graph. */
+  .timebar.has-graph .timebar-in { align-items: flex-end; }
+  .timebar.has-graph .time-buttons { margin-bottom: 2px; }
+  .timebar.has-graph .time-now { margin-bottom: 9px; }
+
+  .timegraph { margin-bottom: 3px; }
+  .tg-said {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 8px 4px;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .tg-key { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+  .tg-key b { margin-left: 1px; }
+  .tg-key i { width: 10px; height: 2px; border-radius: 1px; }
+  .tg-key b { font-weight: 500; color: var(--ink); }
+  .tg-pods i { background: var(--accent); }
+  .tg-score i { background: var(--st-broken); }
+  .tg-quiet { flex: none; color: var(--ink-2); }
+  .tg-deploy { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+
+  /* As wide as the slider's thumb travels: half a thumb in from each end. */
+  .tg-plot { position: relative; height: 54px; margin: 0 8px; cursor: pointer; }
+  .tg-lines { display: block; width: 100%; height: 100%; }
+  .tg-strip { fill: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .tg-quiet-span { fill: color-mix(in srgb, var(--st-silent) 28%, transparent); }
+  .tg-rule { stroke: var(--rule); stroke-width: 1; }
+  .tg-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .tg-line-pods { stroke: var(--accent); }
+  .tg-line-score { stroke: var(--st-broken); }
+
+  /* A deploy: a line down both strips with a diamond on top, and room each
+     side of it to be hit. */
+  .tg-mark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 13px;
+    margin-left: -6.5px;
+    padding: 0;
+    background: none;
+    border: 0;
+    --c: var(--rule-strong);
+  }
+  .tg-mark::before { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 1px; background: var(--c); }
+  .tg-mark::after { content: ""; position: absolute; top: -3px; left: 4px; width: 5px; height: 5px; background: var(--c); transform: rotate(45deg); }
+  .tg-mark:hover { --c: var(--ink); }
+  .tg-mark:hover::before { left: 5.5px; width: 2px; }
+  .tg-mark.is-failed { --c: var(--st-broken); }
+
+  .tg-cursor { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+
+  /* Where a stretch can be marked out, a finger moved sideways on the graph
+     is the graph's, and one moved up or down still scrolls the page. */
+  .tg-plot.can-mark { cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .tg-marking {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    border: solid var(--accent);
+    border-width: 0 1px;
+    pointer-events: none;
+  }
+
+  /* --- Metrics -------------------------------------------------------------- */
+
+  /* The graphs of use take the page's place over the time bar, which stays.
+     Under their heading, the three have all the height there is, a third
+     each, down to a least each needs. Whatever is more than that is a
+     scroll down: the detail, and on a screen too short, some of the graphs. */
+  &.is-metrics .dk-wide { display: none; }
+  .metrics {
+    flex: 1 1 0;
+    min-height: 0;
+    container: metrics / inline-size;
+    display: flex;
+    flex-direction: column;
+  }
+  .metrics-scroll { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .metrics-tools { flex: none; display: flex; align-items: center; gap: 10px; }
+  .metrics-tools .zoom-out { margin: 0; padding: 2px 8px; font-size: 11.5px; }
+  .metrics-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px 7px 20px;
+    background: var(--raised);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+  .metrics-head .x { padding: 0 8px; font-size: 18px; line-height: 22px; }
+  .metrics-kind {
+    margin-left: 8px;
+    font-family: var(--cond);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .metrics-stale { margin-left: 8px; font-size: 12px; color: var(--st-broken); }
+  .metrics-none { margin: 0; padding: 40px 20px; color: var(--ink-3); }
+
+  /* As far in from each side as the graph over the time bar is on a narrow
+     screen, so that a moment is at the same place across in all of them. */
+  .metrics-graphs { flex: 0 0 100%; min-height: 420px; display: flex; flex-direction: column; gap: 8px; padding: 8px 20px; }
+  .metrics-graphs > .ug, .metrics-disk { flex: 1 1 0; min-height: 0; }
+  .metrics-disk { display: flex; flex-direction: column; gap: 6px; }
+  .metrics-disk > .ug { flex: 1 1 0; min-height: 0; }
+
+  .ug { display: flex; flex-direction: column; }
+  .ug-said {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 3px;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 15px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .ug-said > * { flex: none; }
+  .ug-name { min-width: 58px; font-family: var(--cond); font-size: 12.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
+  .ug-now { font-weight: 500; color: var(--accent); }
+  .ug-key { display: inline-flex; align-items: center; gap: 5px; }
+  .ug-key i { width: 14px; height: 0; border-top: 2px solid; }
+  .ug-request i { border-top-style: dashed; color: var(--ink-2); }
+  .ug-limit i { color: var(--st-broken); }
+
+  .ug-plot { position: relative; flex: 1 1 0; min-height: 40px; background: color-mix(in srgb, var(--ink) 4%, transparent); cursor: pointer; }
+  .ug-plot.can-mark { cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .ug-lines { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .ug-rule { stroke: var(--rule); stroke-width: 1; }
+  .ug-floor { stroke: var(--rule-strong); stroke-width: 1; }
+  .ug-line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .ug-line-use { stroke: var(--accent); stroke-width: 2; }
+  .ug-line-average { stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 1.5; }
+  .ug-line-request { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .ug-line-limit { stroke: var(--st-broken); stroke-width: 1.5; }
+
+  /* The detail of what was picked, as it was under the grid, where the
+     screen is wide enough for it. */
+  .metrics-detail { flex: none; margin: 0 20px 8px; }
+  .metrics .detail { position: static; max-height: none; overflow: visible; }
+  @container metrics (max-width: 999px) {
+    /* A window's arrows take room from each end of the slider: the graphs
+       give up the same, to stay in step with it. */
+    &.is-zoomed .metrics-graphs { padding-left: 48px; padding-right: 48px; }
+    .metrics-detail { display: none; }
+    .ug-less { display: none; }
+    .ug-said { gap: 8px; font-size: 11px; }
+    .ug-name { min-width: 0; }
+  }
+
+  .detail-metrics { margin-left: 10px; align-self: center; }
+
+  /* Before the marks have no room for their words, they are said in a few
+     letters each. */
+  @container timebar (max-width: 1299px) {
+    .tick-long { display: none; }
+    .tick-short { display: inline; }
+  }
+  /* With no room for all of it on a line, it stacks: the buttons and the
+     moment shown, then the slider across the whole width, then the marks.
+     The scale, the window's ends and the zone go behind the menu button. */
+  @container timebar (max-width: 999px) {
+    .timebar-in { flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px 7px; }
+    .time-rail { order: 3; flex: 0 0 100%; }
+    .time-now { margin-left: auto; }
+    .dk-time-label { text-align: right; }
+    .time-ticks { height: 24px; }
+    .time-tick { padding: 4px 1px; font-size: 11.5px; line-height: 16px; }
+    .time-ends, .scale-flip, .zone-pick { display: none; }
+    .menu-btn { display: inline-block; }
+    .time-buttons { gap: 8px; }
+    .timebar.has-graph .timebar-in { align-items: center; }
+    .timebar.has-graph .time-buttons, .timebar.has-graph .time-now { margin-bottom: 0; }
+  }
+  /* The menu is only for a bar with no room: on one with room it is gone,
+     even if it was open when the bar was narrow. */
+  @container timebar (min-width: 1000px) {
+    .time-menu, .time-menu-back { display: none; }
+  }
+  /* Narrower still, a date near either end has no room beside the end's own
+     mark, and the words before the moment go, and the moment stays. */
+  @container timebar (max-width: 599px) {
+    .time-tick.is-near-an-end { display: none; }
+    .timebar.is-windowed .tg-word { display: none; }
+  }
+  @container timebar (max-width: 449px) {
+    .time-now .cap { display: none; }
+  }
+  /* And on the narrowest, the buttons close up, to stay on the one line. */
+  @container timebar (max-width: 379px) {
+    .timebar-in { column-gap: 8px; }
+    .track-btn { width: 78px; padding: 5px 6px; }
+    .time-buttons { gap: 6px; }
+    .step-pick button { width: 25px; }
+    .menu-btn { width: 28px; }
+  }
+  @container timebar (max-width: 339px) {
+    .time-tick { font-size: 10.5px; }
+  }
 
   /* --- Sheets --------------------------------------------------------------- */
 

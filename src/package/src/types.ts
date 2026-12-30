@@ -48,15 +48,30 @@ export interface OverviewPipeline {
   workloads: number;
 }
 
+// How far back there is anything to show: the oldest moment any environment
+// still has data for, left out if none has reported, and now by the api's
+// clock.
+export interface HistorySpan {
+  earliest?: string;
+  latest: string;
+}
+
 export interface Overview {
   apiVersion: string;
   at: string;
-  history: { earliest?: string; latest: string };
+  // Only in an overview of now. One of a moment that was asked for leaves
+  // it out: it is not of that moment, and is asked for by itself.
+  history?: HistorySpan;
   strategy: string;
   strategies: OverviewStrategy[];
   statuses: { id: Status; band: string }[];
   environments: OverviewEnvironment[];
   pipelines: OverviewPipeline[];
+}
+
+// History asked for by itself.
+export interface HistoryDocument extends HistorySpan {
+  apiVersion: string;
 }
 
 // --- Grid --------------------------------------------------------------------
@@ -79,6 +94,10 @@ export interface GridColumn {
   state: EnvironmentState;
   version?: string;
   lastReportAt?: string;
+  // When the use given for its pods was read, and whether that is the
+  // reading that held at the moment shown. Both or neither.
+  useReadAt?: string;
+  useIsCurrent?: boolean;
   deploy?: {
     state?: 'deploying' | 'stable' | 'failed' | 'interrupted';
     version?: string;
@@ -139,7 +158,9 @@ export interface Pod {
   resources?: {
     cpu?: Resource;
     memory?: Resource;
-    disk?: { request?: number; limit?: number; volume?: number };
+    // Request, limit and use are ephemeral storage. Volume and its use are
+    // the pod's volume claims.
+    disk?: { request?: number; limit?: number; use?: number; volume?: number; volumeUse?: number };
   };
 }
 
@@ -202,6 +223,93 @@ export interface Grid {
   strategy: GridStrategy;
   columns: GridColumn[];
   units: Unit[];
+}
+
+// --- Timeline ----------------------------------------------------------------
+
+// How a tab stood from one moment until the next point's.
+export interface TimelinePoint {
+  at: string;
+  reporting: number;
+  pods: number;
+  priority: { highest: number; sum: number; rows: number };
+  // For each band with anything in it, how many unit cells were in it.
+  bands: Record<string, number>;
+}
+
+export interface TimelineDeploy {
+  environment: string;
+  at: string;
+  state?: 'deploying' | 'stable' | 'failed' | 'interrupted';
+  version?: { from?: string; to?: string };
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+export interface Timeline {
+  apiVersion: string;
+  from: string;
+  to: string;
+  scope: Grid['scope'];
+  strategy: GridStrategy;
+  environments: string[];
+  // Where the answer stops, if short of the window's end.
+  next?: string;
+  points: TimelinePoint[];
+  deploys: TimelineDeploy[];
+}
+
+// --- Use ---------------------------------------------------------------------
+
+// What was read over one span: the average of the readings in it, and the
+// highest of them.
+export interface Used {
+  average: number;
+  highest: number;
+}
+
+export interface UseSample {
+  // When the span began.
+  at: string;
+  // For a workload, how many pods the figures are summed over.
+  pods?: number;
+  // In millicores.
+  cpu?: Used;
+  // The rest in bytes.
+  memory?: Used;
+  // Ephemeral storage.
+  disk?: Used;
+  // The volumes of the volume claims.
+  volume?: Used;
+}
+
+export interface RequestAndLimit {
+  request?: number;
+  limit?: number;
+}
+
+// The requests and limits from one moment until the next bound's.
+export interface UseBound {
+  at: string;
+  // None means the pod or the workload was not there from this moment.
+  pods: number;
+  cpu?: RequestAndLimit;
+  memory?: RequestAndLimit;
+  disk?: RequestAndLimit;
+  volume?: { size: number };
+}
+
+export interface Use {
+  apiVersion: string;
+  from: string;
+  to: string;
+  environment: string;
+  subject: { kind: 'pod' | 'workload'; name: string; workloadKind?: WorkloadKind };
+  // The span of time each sample stands for. Samples further apart than
+  // this have nothing read between them.
+  periodSeconds: number;
+  samples: UseSample[];
+  bounds: UseBound[];
 }
 
 // The api's config, as it serves it back. Only shown, never interpreted, so

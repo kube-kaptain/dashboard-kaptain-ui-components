@@ -77,12 +77,13 @@ pnpm, in a pinned image, natively, before the image build.
 src/
   package/
     src/                 # The components
-      components/        # Grid, Detail, Chrome, Sheets, TimeBar
+      components/        # Grid, Detail, Chrome, Sheets, TimeBar, TimeGraph, Metrics, UseGraph
       table.ts           # A grid answer turned into rows and cells
       rows.ts            # Which rows show, in what order, and what cells say
       style.css
     test/                # Run with node's own test runner
       fixtures/          # The spec's full examples, and real answers from the api
+  integration/           # Checks in a real browser, run by hand: see its README
   docker/Dockerfile
 .github/bin/
   test-docker-image.bash # Hook: the image holds the package, and only it

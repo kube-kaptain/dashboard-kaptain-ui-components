@@ -7,10 +7,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { NetworkError, SignedOutError } from './client';
 import type { DashboardClient } from './client';
-import type { Grid, Overview } from './types';
+import type { Grid, HistorySpan, Overview } from './types';
 
 export interface DashboardData {
   overview: Overview | null;
+  // How far back there is anything to show, as last heard. Null until it
+  // has been. It is of now whatever moment is shown, so it does not come
+  // and go with the overview.
+  history: HistorySpan | null;
   grid: Grid | null;
   // The tab the grid is of. While it differs from the tab asked for, the
   // grid is the previous tab's and should not be shown as this one's.
@@ -55,6 +59,19 @@ export function failureHint(error: unknown): string | null {
   return null;
 }
 
+// How far history goes, for an overview just read. One of now says. One of
+// a past moment does not, and it is asked for by itself: from an api that
+// cannot say, or a client that cannot ask, there is nothing, and what was
+// last known stands. Never fails: the span is not worth an error.
+export function spanFor(client: DashboardClient, overview: Overview, signal?: AbortSignal): Promise<HistorySpan | null> {
+  if (overview.history) return Promise.resolve(overview.history);
+  if (!client.history) return Promise.resolve(null);
+  return client.history(signal).then(
+    (said) => (said.earliest ? { earliest: said.earliest, latest: said.latest } : { latest: said.latest }),
+    () => null,
+  );
+}
+
 function gridOf(client: DashboardClient, tab: string, query: DashboardQuery, signal: AbortSignal): Promise<Grid> {
   const moment = { at: query.at, strategy: query.strategy };
   if (tab.indexOf('environment:') === 0) return client.environmentGrid(tab.slice(12), moment, signal);
@@ -64,6 +81,7 @@ function gridOf(client: DashboardClient, tab: string, query: DashboardQuery, sig
 export function useDashboardData(client: DashboardClient, query: DashboardQuery): DashboardData {
   const [data, setData] = useState<DashboardData>({
     overview: null,
+    history: null,
     grid: null,
     gridTab: '',
     oneGrid: null,
@@ -88,7 +106,20 @@ export function useDashboardData(client: DashboardClient, query: DashboardQuery)
       try {
         const overview = await client.overview(moment, signal);
         if (signal.aborted) return;
-        setData((previous) => ({ ...previous, overview, error: null, signedOut: false }));
+        setData((previous) => ({
+          ...previous,
+          overview,
+          history: overview.history || previous.history,
+          error: null,
+          signedOut: false,
+        }));
+        // Where the overview does not say how far history goes, that is
+        // asked for alongside the grids, and waited on by nothing.
+        if (!overview.history) {
+          spanFor(client, overview, signal).then((heard) => {
+            if (heard && !signal.aborted) setData((previous) => ({ ...previous, history: heard }));
+          });
+        }
         if (asked.tab) {
           // Until one is chosen, the "Only" tab offers the first environment.
           const known = overview.environments.map((environment) => environment.name);

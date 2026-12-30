@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
+#
+# Look at the components in a real browser, against a stand-in for the api.
+# See README.md.
+#
+#   run [check ...]   build the page, start the stand-in, run the checks (all,
+#                     or the ones named), stop the stand-in
+#   run shots         the same, but take pictures of the page in its main
+#                     states and check nothing
+#   run demo [host]   build the page and serve it until stopped, to be looked
+#                     at by hand: on this machine alone, or with a host of
+#                     0.0.0.0, from anything on the network, a phone say
+#   run build         build the page and do nothing with it
+#
+# Runs on the host (macOS bash 3.2 up): no bash 4 features. It needs podman or
+# docker to build the page in, node 22 or later, and Chrome.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "${here}/../.." && pwd)"
+# shellcheck source=src/integration/config.bash
+source "${here}/config.bash"
+
+out="${repo}/kaptain-out/integration"
+built="${repo}/kaptain-out/node-pnpm-build"
+fixtures="${repo}/src/package/test/fixtures"
+stand_in_pid=""
+
+usage() {
+  sed -n '5,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  exit 1
+}
+
+needs() {
+  if ! node -e 'process.exit(typeof WebSocket === "function" && typeof fetch === "function" ? 0 : 1)' 2> /dev/null; then
+    echo "ERROR: node 22 or later is needed on PATH: the checks drive the browser with it" >&2
+    exit 1
+  fi
+}
+
+# The page, built from the components' source in the image the package's own
+# build runs in, beside what that build installed.
+build_page() {
+  if [[ -n "${SITE}" ]]; then
+    if [[ ! -f "${SITE}/index.html" ]]; then
+      echo "ERROR: INTEGRATION_SITE has no index.html in it: ${SITE}" >&2
+      exit 1
+    fi
+    site="${SITE}"
+    echo "Looking at the site in ${site}"
+    return 0
+  fi
+  if [[ ! -d "${built}/out/package/node_modules" ]]; then
+    echo "ERROR: nothing is installed to build the page with. Run a build of the package first (kaptain build):" >&2
+    echo "       it leaves what it installed in ${built}/out/package/node_modules" >&2
+    exit 1
+  fi
+  if [[ -z "${CONTAINER_RUNTIME:-}" ]]; then
+    if command -v podman > /dev/null 2>&1; then
+      CONTAINER_RUNTIME="podman"
+    elif command -v docker > /dev/null 2>&1; then
+      CONTAINER_RUNTIME="docker"
+    else
+      echo "ERROR: neither 'podman' nor 'docker' found on PATH (or set CONTAINER_RUNTIME)" >&2
+      exit 1
+    fi
+  fi
+  local image="${BUILDER_IMAGE}"
+  if [[ -z "${image}" ]]; then
+    image="$(sed -n 's/^DEFAULT_BUILDER_IMAGE="\(.*\)"$/\1/p' "${repo}/kaptain-out/node-pnpm-build.bash" 2> /dev/null | head -1)"
+  fi
+  if [[ -z "${image}" ]]; then
+    echo "ERROR: could not tell which image the package was built in: name one in INTEGRATION_BUILDER_IMAGE" >&2
+    exit 1
+  fi
+  site="${out}/site"
+  mkdir -p "${site}"
+  "${CONTAINER_RUNTIME}" run --rm --network none \
+    -v "${repo}/src/package:/source:ro" \
+    -v "${built}/out/package/node_modules:/installed/node_modules:ro" \
+    -v "${here}:/integration:ro" \
+    -v "${site}:/out" \
+    "${image}" node /integration/lib/build-site.mjs
+}
+
+stop_stand_in() {
+  if [[ -n "${stand_in_pid}" ]]; then
+    kill "${stand_in_pid}" > /dev/null 2>&1 || true
+    wait "${stand_in_pid}" 2> /dev/null || true
+    stand_in_pid=""
+  fi
+}
+
+# The stand-in, serving the page and answering for the api, on a host.
+start_stand_in() {
+  local host="$1"
+  mkdir -p "${out}"
+  node "${here}/stand-in/api.mjs" "${site}" "${fixtures}" "${PORT}" "${host}" > "${out}/stand-in.log" 2>&1 &
+  stand_in_pid=$!
+  trap stop_stand_in EXIT
+  local tries=0
+  until node -e 'fetch(process.argv[1]).then((answer) => process.exit(answer.ok ? 0 : 1), () => process.exit(1))' "http://127.0.0.1:${PORT}/stand-in/counts" 2> /dev/null; do
+    tries=$((tries + 1))
+    if [[ ${tries} -ge 50 ]] || ! kill -0 "${stand_in_pid}" 2> /dev/null; then
+      echo "ERROR: the stand-in did not start. Is something else on port ${PORT}? It said:" >&2
+      cat "${out}/stand-in.log" >&2 || true
+      exit 1
+    fi
+    sleep 0.2
+  done
+}
+
+# The checks to run: all of them, or those named, with or without the number
+# in front.
+chosen() {
+  local check name wanted
+  for check in "${here}"/checks/*.mjs; do
+    name="$(basename "${check}" .mjs)"
+    if [[ $# -eq 0 ]]; then
+      echo "${check}"
+      continue
+    fi
+    for wanted in "$@"; do
+      if [[ "${name}" == "${wanted}" || "${name#*-}" == "${wanted}" ]]; then
+        echo "${check}"
+      fi
+    done
+  done
+}
+
+run_checks() {
+  local checks check name started took failed=0 ran=0
+  checks="$(chosen "$@")"
+  if [[ -z "${checks}" ]]; then
+    echo "No check of that name. There are:" >&2
+    for check in "${here}"/checks/*.mjs; do echo "  $(basename "${check}" .mjs)" >&2; done
+    exit 1
+  fi
+  mkdir -p "${out}/checks"
+  while IFS= read -r check; do
+    name="$(basename "${check}" .mjs)"
+    started=$(date +%s)
+    if INTEGRATION_BASE_URL="http://127.0.0.1:${PORT}" INTEGRATION_SHOTS_DIR="${out}/shots" node "${check}" > "${out}/checks/${name}.log" 2>&1; then
+      took=$(($(date +%s) - started))
+      echo "PASS  ${name} (${took}s)"
+      grep '^      ' "${out}/checks/${name}.log" || true
+    else
+      took=$(($(date +%s) - started))
+      failed=$((failed + 1))
+      echo "FAIL  ${name} (${took}s)"
+      grep -v '^  ok: ' "${out}/checks/${name}.log" | tail -30 | sed 's/^/      /' || true
+    fi
+    ran=$((ran + 1))
+  done <<< "${checks}"
+  echo
+  echo "${ran} check(s), ${failed} failed. What each said is in ${out}/checks"
+  if [[ ${failed} -gt 0 ]]; then
+    return 1
+  fi
+}
+
+mode="${1:-}"
+case "${mode}" in
+  -h | --help | help)
+    usage
+    ;;
+  build)
+    build_page
+    echo "The page is in ${site}"
+    ;;
+  demo)
+    needs
+    host="${2:-127.0.0.1}"
+    build_page
+    start_stand_in "${host}"
+    echo "The page is at http://${host}:${PORT}/ (stop with Ctrl-C)"
+    if [[ "${host}" == "0.0.0.0" ]]; then
+      echo "From another device, use this machine's address on the network in place of 0.0.0.0"
+    fi
+    wait "${stand_in_pid}"
+    ;;
+  shots)
+    needs
+    build_page
+    start_stand_in 127.0.0.1
+    INTEGRATION_BASE_URL="http://127.0.0.1:${PORT}" INTEGRATION_SHOTS_DIR="${out}/shots" node "${here}/lib/shots.mjs"
+    echo "The pictures are in ${out}/shots"
+    ;;
+  *)
+    needs
+    build_page
+    start_stand_in 127.0.0.1
+    run_checks "$@"
+    ;;
+esac

@@ -61,6 +61,9 @@ export interface Column {
   // Hours since it last reported, as of the moment shown.
   quietHours: number | null;
   deploying: boolean;
+  // When the use shown for its pods was read, where that is not the moment
+  // shown. Not there where the use is of the moment, or none is given.
+  useFrom?: string;
 }
 
 // A cell with something in it.
@@ -176,6 +179,7 @@ export function buildTable(grid: Grid, statuses?: Overview['statuses']): Table {
     version: column.version,
     quietHours: hoursBetween(column.lastReportAt, at),
     deploying: !!column.deploy && column.deploy.state === 'deploying',
+    useFrom: column.useIsCurrent === false ? column.useReadAt : undefined,
   }));
 
   const groups: Group[] = (grid.units || []).map((unit) => {
@@ -338,7 +342,9 @@ export interface Measure {
   limit: number;
   // Null where no pod said what it uses.
   use: number | null;
+  // For disk: what the pods' volume claims ask for, and what is used of it.
   volume?: number;
+  volumeUse?: number | null;
 }
 
 export interface Summary {
@@ -397,7 +403,8 @@ export function aggregate(pods: Pod[], at: Date): Summary {
       request: sumOf(pods, (pod) => pod.resources?.disk?.request),
       limit: sumOf(pods, (pod) => pod.resources?.disk?.limit),
       volume: sumOf(pods, (pod) => pod.resources?.disk?.volume),
-      use: null,
+      use: useOf(pods, (pod) => pod.resources?.disk?.use),
+      volumeUse: useOf(pods, (pod) => pod.resources?.disk?.volumeUse),
     },
   };
 }

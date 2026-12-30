@@ -4,7 +4,7 @@
 // The detail under the grid: what one cell, or one pod, has to say.
 
 import type { ReactNode } from 'react';
-import { formatCpu, formatHours, formatSize, hoursBetween } from '../format';
+import { formatCpu, formatHours, formatMoments, formatSize, hoursBetween } from '../format';
 import { jobOutcome, podPhase, podSaid, podStatusClass, rankPods, restartSaid, runtimeStatus, unanswered } from '../rows';
 import { aggregate, columnIndex, findGroup, findWorkloadRow, severity, statusLabel } from '../table';
 import type { Column, DataCell, Measure, Row, Summary, Table } from '../table';
@@ -15,6 +15,9 @@ export interface DetailProps {
   table: Table;
   selection: Selection;
   onSelect: (selection: Selection | null) => void;
+  // The reader asked for the graphs of what this used over time. Given only
+  // where there are such graphs to show: for a workload or a pod.
+  onMetrics?: () => void;
 }
 
 function count(amount: number, one: string, many: string): string {
@@ -179,16 +182,40 @@ function Meter(props: { name: string; resource: Measure; format: (value: number 
   );
 }
 
-function Meters(props: { summary: Summary; note: string }) {
-  const disk = props.summary.disk;
+// Said above the meters where the use they show was read at another time
+// than the one being looked at, so that nobody takes it for that moment's.
+function NotFromThisMoment(props: { readAt: string; at: Date }) {
+  const [read, asked] = formatMoments(props.readAt, props.at.toISOString());
+  return (
+    <p className="use-elsewhen" role="alert">
+      <i aria-hidden="true">!</i>
+      <span>
+        Not from this moment. Data from {read} vs requested at {asked}.
+      </span>
+      <i aria-hidden="true">!</i>
+    </p>
+  );
+}
+
+// What a pod's volume claims ask for, and what is used of it where known.
+function volumeSaid(disk: Measure): string {
+  if (!disk.volume) return '';
+  if (disk.volumeUse === null || disk.volumeUse === undefined) return 'volume ' + formatSize(disk.volume);
+  return 'volume using ' + formatSize(disk.volumeUse) + ' of ' + formatSize(disk.volume);
+}
+
+function Meters(props: { summary: Summary; note: string; column: Column; at: Date }) {
+  const { cpu, memory, disk } = props.summary;
+  const someUse = cpu.use !== null || memory.use !== null || disk.use !== null;
   return (
     <>
       <h3>
         Resources <span className="h-note">{props.note}</span>
       </h3>
-      <Meter name="CPU" resource={props.summary.cpu} format={formatCpu} />
-      <Meter name="Memory" resource={props.summary.memory} format={formatSize} />
-      <Meter name="Disk" resource={disk} format={formatSize} extra={disk.volume ? 'volume ' + formatSize(disk.volume) : ''} />
+      {props.column.useFrom && someUse ? <NotFromThisMoment readAt={props.column.useFrom} at={props.at} /> : null}
+      <Meter name="CPU" resource={cpu} format={formatCpu} />
+      <Meter name="Memory" resource={memory} format={formatSize} />
+      <Meter name="Storage" resource={disk} format={formatSize} extra={volumeSaid(disk)} />
     </>
   );
 }
@@ -249,7 +276,7 @@ export function Detail(props: DetailProps) {
               />
             </div>
             <div className="col">
-              <Meters summary={summary} note={'summed over ' + count(pods.length, 'pod', 'pods')} />
+              <Meters summary={summary} note={'summed over ' + count(pods.length, 'pod', 'pods')} column={column} at={table.at} />
             </div>
             <div className="col">
               <h3>
@@ -336,7 +363,7 @@ export function Detail(props: DetailProps) {
               />
             </div>
             <div className="col">
-              <Meters summary={aggregate([pod], table.at)} note="this pod" />
+              <Meters summary={aggregate([pod], table.at)} note="this pod" column={column} at={table.at} />
             </div>
           </div>
           {pod.lastRestart ? (
@@ -401,6 +428,8 @@ export function Detail(props: DetailProps) {
               <Meters
                 summary={summary}
                 note={runsOnly ? 'for each run, from its newest pod' : 'summed over ' + count(summary.pods, 'pod', 'pods')}
+                column={column}
+                at={table.at}
               />
             ) : (
               <>
@@ -469,6 +498,14 @@ export function Detail(props: DetailProps) {
           )}
           {selection.pod ? separator : null}
           {selection.pod ? <span className="crumb is-here">{selection.pod}</span> : null}
+          {/* Beside what it is of, at the start of the line: the page is
+              wider than a narrow screen, and the line's far end is a
+              scroll sideways away there. */}
+          {props.onMetrics ? (
+            <button type="button" className="btn btn-quiet detail-metrics" title="CPU, memory and storage use over time" onClick={props.onMetrics}>
+              Metrics
+            </button>
+          ) : null}
         </div>
         <button type="button" className="x" aria-label="Close detail" onClick={() => onSelect(null)}>
           ✕

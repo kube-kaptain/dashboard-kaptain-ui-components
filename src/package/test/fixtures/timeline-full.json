@@ -1,0 +1,140 @@
+{
+  "apiVersion": "kaptain.org/dashboard-timeline/1.5",
+  "from": "2026-12-10T06:00:00Z",
+  "to": "2026-12-10T09:30:20Z",
+  "scope": {
+    "kind": "pipeline",
+    "id": "shop",
+    "displayName": "Shop",
+    "description": "The shop's environments, dev through prod.",
+    "ordered": true
+  },
+  "strategy": {
+    "id": "default",
+    "displayName": "Default",
+    "description": "Broken, then dodgy, then out of sequence, then changed.",
+    "bandFactor": 10,
+    "bands": [
+      {
+        "id": "changed",
+        "weight": 10
+      },
+      {
+        "id": "out-of-sequence",
+        "weight": 100
+      },
+      {
+        "id": "dodgy",
+        "weight": 1000
+      },
+      {
+        "id": "broken",
+        "weight": 10000
+      }
+    ]
+  },
+  "environments": [
+    "run-shop-dev",
+    "run-shop-test",
+    "run-shop-prod"
+  ],
+  "points": [
+    {
+      "at": "2026-12-10T06:00:00Z",
+      "reporting": 3,
+      "pods": 9,
+      "priority": {
+        "highest": 40,
+        "sum": 40,
+        "rows": 1
+      },
+      "bands": {
+        "changed": 1
+      }
+    },
+    {
+      "at": "2026-12-10T07:42:02Z",
+      "reporting": 3,
+      "pods": 10,
+      "priority": {
+        "highest": 10000,
+        "sum": 10040,
+        "rows": 2
+      },
+      "bands": {
+        "broken": 1,
+        "changed": 1
+      }
+    },
+    {
+      "at": "2026-12-10T08:19:48Z",
+      "reporting": 2,
+      "pods": 7,
+      "priority": {
+        "highest": 10000,
+        "sum": 10000,
+        "rows": 1
+      },
+      "bands": {
+        "broken": 1
+      }
+    },
+    {
+      "at": "2026-12-10T08:26:48Z",
+      "reporting": 3,
+      "pods": 10,
+      "priority": {
+        "highest": 10000,
+        "sum": 10040,
+        "rows": 2
+      },
+      "bands": {
+        "broken": 1,
+        "changed": 1
+      }
+    },
+    {
+      "at": "2026-12-10T08:52:00Z",
+      "reporting": 3,
+      "pods": 10,
+      "priority": {
+        "highest": 10000,
+        "sum": 12040,
+        "rows": 2
+      },
+      "bands": {
+        "broken": 1,
+        "dodgy": 1,
+        "changed": 1
+      }
+    },
+    {
+      "at": "2026-12-10T09:14:00Z",
+      "reporting": 3,
+      "pods": 11,
+      "priority": {
+        "highest": 10000,
+        "sum": 12040,
+        "rows": 2
+      },
+      "bands": {
+        "broken": 1,
+        "dodgy": 1,
+        "changed": 1
+      }
+    }
+  ],
+  "deploys": [
+    {
+      "environment": "run-shop-dev",
+      "at": "2026-12-10T06:10:02Z",
+      "state": "stable",
+      "version": {
+        "from": "1.8.0",
+        "to": "1.8.1"
+      },
+      "startedAt": "2026-12-10T06:10:00Z",
+      "finishedAt": "2026-12-10T06:16:31Z"
+    }
+  ]
+}

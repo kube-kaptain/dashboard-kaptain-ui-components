@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke) */
+
+/* The dashboard's own stylesheet, and the page around it: the dashboard
+   fills the window, and the grid scrolls inside it. No fonts are served: the
+   dashboard names the ones it wants first and falls back to what the machine
+   has, which is what is seen here. */
+
+@import "dashboard-kaptain-ui-components/style.css";
+
+html, body, #root { height: 100%; }
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #f2f3f5;
+}
+
+@media (prefers-color-scheme: dark) {
+  body { background: #0f1114; }
+}
