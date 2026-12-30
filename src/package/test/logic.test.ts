@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, NetworkError, SignedOutError, createClient } from '../src/client';
-import type { Fetch } from '../src/client';
+import type { DashboardClient, Fetch } from '../src/client';
 import { compareVersions, formatCpu, formatHours, formatMoment, formatMoments, formatSize, formatSpan, timeSaid } from '../src/format';
 import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
@@ -18,6 +18,7 @@ import { deployInShort, deploySaid, heightsOf, indexAt, joinTimelines, nearestPl
 import { glidingAt, heldAt, hoursAtPlace, hoursAtValue, marksFor, pausedAt, placeAtHours, sliderMax, valueAtHours } from '../src/timeline';
 import type { Grid, HistoryDocument, Overview, Timeline } from '../src/types';
 import { failureHint, failureSaid, spanFor } from '../src/useDashboardData';
+import { daysOver, readHistory } from '../src/useTimeline';
 import { viewFromQuery, viewToQuery, DEFAULT_VIEW } from '../src/view';
 import { toYaml } from '../src/yaml';
 import gridJson from './fixtures/grid-full.json';
@@ -332,6 +333,73 @@ test('a timeline becomes lines of steps, and answers join into one', () => {
 
   assert.equal(nearestPlace([0.1, 0.5, 0.52], 0.51, 0.02), 1);
   assert.equal(nearestPlace([0.1, 0.5], 0.3, 0.02), null);
+});
+
+test('the whole of history is read a day at a time, each past day under an address of its own', async () => {
+  const now = Date.parse('2026-12-10T09:30:20Z');
+  // From part way through a day: the rest of that day, each whole day, and
+  // today so far, which has no end.
+  assert.deepEqual(daysOver('2026-12-07T16:20:05Z', now), [
+    { from: '2026-12-07T16:20:05Z', to: '2026-12-08T00:00:00Z' },
+    { from: '2026-12-08T00:00:00Z', to: '2026-12-09T00:00:00Z' },
+    { from: '2026-12-09T00:00:00Z', to: '2026-12-10T00:00:00Z' },
+    { from: '2026-12-10T00:00:00Z', to: null },
+  ]);
+  // History that starts today, or at a midnight, or that cannot be read.
+  assert.deepEqual(daysOver('2026-12-10T06:00:00Z', now), [{ from: '2026-12-10T06:00:00Z', to: null }]);
+  assert.deepEqual(daysOver('2026-12-09T00:00:00Z', now), [
+    { from: '2026-12-09T00:00:00Z', to: '2026-12-10T00:00:00Z' },
+    { from: '2026-12-10T00:00:00Z', to: null },
+  ]);
+  assert.deepEqual(daysOver('whenever', now), [{ from: 'whenever', to: null }]);
+  // The days are the same whenever it is asked, so a day read on one visit
+  // is asked for under the same address on the next.
+  assert.deepEqual(daysOver('2026-12-07T16:20:05Z', now + 3600000).slice(0, 3), daysOver('2026-12-07T16:20:05Z', now).slice(0, 3));
+
+  // A stand-in api: one more pod each day, a deploy in the first, and the
+  // second day too much for one answer.
+  const point = (at: string, pods: number) => ({ ...timeline.points[0], at, pods });
+  const asked: string[] = [];
+  const client: DashboardClient = {
+    ...createClient(''),
+    pipelineTimeline: (pipeline, window) => {
+      const said = pipeline + ' ' + window.from + ' ' + (window.to || 'now');
+      asked.push(said);
+      const day = Number(window.from.slice(8, 10));
+      const part: Timeline = { ...timeline, from: window.from, to: window.to || '2026-12-10T09:30:20Z', points: [point(window.from, day)], deploys: [] };
+      if (said === 'shop 2026-12-07T16:20:05Z 2026-12-08T00:00:00Z') part.deploys = [{ ...timeline.deploys[0], at: '2026-12-07T18:00:00Z', startedAt: '2026-12-07T18:00:00Z' }];
+      if (said === 'shop 2026-12-08T00:00:00Z 2026-12-09T00:00:00Z') part.next = '2026-12-08T12:00:00Z';
+      // The later half of that day begins as its earlier half ended.
+      if (said === 'shop 2026-12-08T12:00:00Z 2026-12-09T00:00:00Z') part.points.push(point('2026-12-08T13:00:00Z', 80));
+      return Promise.resolve(part);
+    },
+  };
+  const whole = await readHistory(client, 'pipeline:shop', '2026-12-07T16:20:05Z', now, 'default');
+  assert.deepEqual(asked.slice().sort(), [
+    'shop 2026-12-07T16:20:05Z 2026-12-08T00:00:00Z',
+    'shop 2026-12-08T00:00:00Z 2026-12-09T00:00:00Z',
+    'shop 2026-12-08T12:00:00Z 2026-12-09T00:00:00Z',
+    'shop 2026-12-09T00:00:00Z 2026-12-10T00:00:00Z',
+    'shop 2026-12-10T00:00:00Z now',
+  ]);
+  assert.ok(whole);
+  assert.equal(whole.from, '2026-12-07T16:20:05Z');
+  assert.equal(whole.to, '2026-12-10T09:30:20Z');
+  assert.equal(whole.next, undefined);
+  // In order whatever order the days came back in, and with no step where a
+  // day or an answer only began as the one before it ended.
+  assert.deepEqual(
+    whole.points.map((each) => each.at + ' ' + each.pods),
+    ['2026-12-07T16:20:05Z 7', '2026-12-08T00:00:00Z 8', '2026-12-08T13:00:00Z 80', '2026-12-09T00:00:00Z 9', '2026-12-10T00:00:00Z 10'],
+  );
+  assert.equal(whole.deploys.length, 1);
+
+  // A host's client with no timeline to give: nothing, and no more asked
+  // than it takes to find that out.
+  assert.equal(await readHistory({ ...client, pipelineTimeline: undefined }, 'pipeline:shop', '2026-12-07T16:20:05Z', now, null), null);
+  // An api that fails part way: the failure is the caller's to hear of.
+  const failing: DashboardClient = { ...client, pipelineTimeline: (_pipeline, window) => (window.to === null ? Promise.reject(new ApiError(503, 'down')) : client.pipelineTimeline!(_pipeline, window)) };
+  await assert.rejects(readHistory(failing, 'pipeline:shop', '2026-12-07T16:20:05Z', now, null), ApiError);
 });
 
 test('how far history goes comes from an overview of now, or is asked for by itself', async () => {
