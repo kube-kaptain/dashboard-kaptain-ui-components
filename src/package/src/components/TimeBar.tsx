@@ -2,7 +2,9 @@
 // Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
 //
 // The time bar: a slider over the history the api holds, from its earliest
-// moment on the left to now on the right.
+// moment on the left to now on the right. Or over a window of it the reader
+// has chosen, by marking out a stretch of the graph: then it runs from that
+// stretch's start to its end, until the reader zooms out again.
 //
 // Tracking: the view is at now and follows it. Static: the view holds one
 // moment. Moving the bar makes it static, and the view stays where it was
@@ -40,9 +42,11 @@ const NEAR_THE_START = 0.17;
 const NEAR_NOW = 0.87;
 
 export interface TimeBarProps {
-  // How far back history goes, in hours.
+  // How long the stretch the bar covers is, in hours: the whole of history,
+  // or a window of it.
   spanHours: number;
-  // The moment shown, in hours before now. Zero is now.
+  // The moment shown, in hours before the bar's right-hand end. Zero is
+  // that end, which is now unless the bar covers a window in the past.
   hoursAgo: number;
   // The reader put the bar at a moment: it is to be held there.
   onHours: (hours: number) => void;
@@ -61,6 +65,17 @@ export interface TimeBarProps {
   // The linear scale's dates are placed by it too. Left out, it is the
   // page's own clock.
   latestMs?: number;
+  // Now, where the bar's right-hand end is not: a window in the past. Left
+  // out, the bar ends at now.
+  nowMs?: number;
+  // The bar covers a window the reader chose, not the whole of history.
+  windowed?: boolean;
+  // The reader marked out a stretch of the graph to be the window: its two
+  // ends, in hours before the bar's right-hand end, the further back first.
+  // Left out, no stretch can be marked.
+  onWindow?: (fromHours: number, toHours: number) => void;
+  // The reader asked for the whole of history again.
+  onWhole?: () => void;
   // What each environment is called, by its full name, for a deploy's words.
   environmentNames?: Record<string, string>;
 }
@@ -68,13 +83,21 @@ export interface TimeBarProps {
 export function TimeBar(props: TimeBarProps) {
   const { hoursAgo, tracking } = props;
   const kind: ScaleKind = props.scale || 'linear';
-  // The scale only changes when history grows by a quarter of an hour, not
-  // with every moment that goes by. The linear scale's marks are dates,
-  // which move along the bar as now moves on: they are placed afresh each
-  // minute.
+  const windowed = !!props.windowed;
+  const endMs = props.latestMs === undefined ? Date.now() : props.latestMs;
+  const endsNow = props.nowMs === undefined || props.nowMs - endMs < 1000;
+  // The whole of history: the scale only changes when history grows by a
+  // quarter of an hour, not with every moment that goes by, and its dates
+  // are placed afresh each minute, as now moves on. A window is exactly
+  // the stretch it is, to the moment.
   const quarterHours = Math.round(props.spanHours * 4);
-  const minute = kind === 'linear' ? Math.floor((props.latestMs === undefined ? Date.now() : props.latestMs) / 60000) : 0;
-  const scale = useMemo(() => scaleFor(kind, quarterHours / 4, minute * 60000), [kind, quarterHours, minute]);
+  const minute = kind === 'linear' ? Math.floor(endMs / 60000) : 0;
+  const spanHours = windowed ? props.spanHours : quarterHours / 4;
+  const scaleEndMs = windowed ? endMs : minute * 60000;
+  const scale = useMemo(
+    () => scaleFor(kind, spanHours, scaleEndMs, { now: endsNow, whole: !windowed }),
+    [kind, spanHours, scaleEndMs, endsNow, windowed],
+  );
   const max = scale.max;
   const value = valueAtHours(scale, hoursAgo);
 
@@ -126,12 +149,15 @@ export function TimeBar(props: TimeBarProps) {
 
   const disabled = scale.marks.length < 2;
   const ticks = scale.marks.slice().reverse();
-  // A held moment is not now, however lately it was held.
-  const said = tracking || hoursAgo >= 1 / 60 ? timeSaid(hoursAgo) : 'a moment ago';
+  // How long ago the moment shown is, which for a window in the past is
+  // further back than it is from the bar's right-hand end. A held moment is
+  // not now, however lately it was held.
+  const agoHours = hoursAgo + (endsNow || props.nowMs === undefined ? 0 : (props.nowMs - endMs) / 3600000);
+  const said = tracking || agoHours >= 1 / 60 ? timeSaid(agoHours) : 'a moment ago';
   const graphed = !disabled && props.timeline && props.latestMs !== undefined ? props.timeline : null;
 
   return (
-    <div className={'timebar' + (graphed ? ' has-graph' : '')}>
+    <div className={'timebar' + (graphed ? ' has-graph' : '') + (windowed ? ' is-windowed' : '')}>
       <div className="timebar-in">
         <button
           type="button"
@@ -144,7 +170,10 @@ export function TimeBar(props: TimeBarProps) {
               props.onTracking(false);
             } else {
               props.onTracking(true);
-              returnToNow();
+              // A bar that ends at now glides back to it. One that ends in
+              // the past is moved to end at now, and there is nothing to
+              // glide along.
+              if (endsNow) returnToNow();
             }
           }}
         >
@@ -166,6 +195,11 @@ export function TimeBar(props: TimeBarProps) {
           </span>
         ) : null}
         <div className="time-rail">
+          {windowed && props.onWhole ? (
+            <button type="button" className="zoom-out" title="Back to the whole of history" onClick={props.onWhole}>
+              Zoom out
+            </button>
+          ) : null}
           {graphed ? (
             <TimeGraph
               timeline={graphed}
@@ -177,6 +211,14 @@ export function TimeBar(props: TimeBarProps) {
                 cancelReturn();
                 props.onHours(hours);
               }}
+              onWindow={
+                props.onWindow
+                  ? (fromHours, toHours) => {
+                      cancelReturn();
+                      (props.onWindow as (fromHours: number, toHours: number) => void)(fromHours, toHours);
+                    }
+                  : undefined
+              }
             />
           ) : null}
           <input
@@ -203,7 +245,7 @@ export function TimeBar(props: TimeBarProps) {
                 const crowded = !end && scale.kind === 'linear' && (mark.place < NEAR_THE_START || mark.place > NEAR_NOW);
                 return (
                   <button
-                    key={mark.label}
+                    key={mark.hoursAgo}
                     type="button"
                     className={'time-tick' + end + (crowded ? ' is-near-an-end' : '') + (value === Math.round(mark.place * max) ? ' is-here' : '')}
                     // Under the place the slider's thumb stands at for it.

@@ -20,12 +20,12 @@ import defaultLogo from './kaptain-logo.png';
 import { columnWidths, visibleRows } from './rows';
 import type { Mode } from './rows';
 import { buildTable } from './table';
-import { glidingAt, heldAt, pausedAt } from './timeline';
-import type { ScaleKind } from './timeline';
+import { glidingAt, heldAt, momentIn, pausedAt, windowOf, zoomTo } from './timeline';
+import type { ScaleKind, Zoom } from './timeline';
 import type { Config } from './types';
 import { useDashboardData } from './useDashboardData';
 import { useTimeline } from './useTimeline';
-import { DEFAULT_VIEW } from './view';
+import { DEFAULT_VIEW, viewOfZoom, zoomOfView } from './view';
 import type { Selection, ThemeChoice, View } from './view';
 
 export interface DashboardProps {
@@ -127,13 +127,21 @@ export function Dashboard(props: DashboardProps) {
   // The moment shown, in milliseconds. Null is now. It follows the slider at
   // once; the view's own moment follows a little behind, so the api is asked
   // once the slider rests and not for every step along the way.
-  const [moment, setMoment] = useState<number | null>(() => (initial.at ? Date.parse(initial.at) : null));
+  // A link to a window in the past, and to no moment in it, is to its end.
+  const [moment, setMoment] = useState<number | null>(() => {
+    if (initial.at) return Date.parse(initial.at);
+    const linked = zoomOfView({ ...DEFAULT_VIEW, ...initial });
+    return linked ? linked.endMs : null;
+  });
   const [widths, setWidths] = useState<Record<string, number>>(saved.widths || {});
   const [configFormat, setConfigFormat] = useState<ConfigFormat>(saved.configFormat === 'json' ? 'json' : 'yaml');
   const [oneEnvironment, setOneEnvironment] = useState<string | null>(saved.oneEnvironment || null);
   // Tracking is on exactly when no moment is held: a link to a moment holds
   // it, and a page opened without one is at now and follows it.
-  const [tracking, setTracking] = useState<boolean>(!initial.at);
+  const [tracking, setTracking] = useState<boolean>(() => {
+    const linked = zoomOfView({ ...DEFAULT_VIEW, ...initial });
+    return !initial.at && !(linked && linked.endMs !== null);
+  });
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(saved.theme || 'auto');
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
 
@@ -327,8 +335,12 @@ export function Dashboard(props: DashboardProps) {
   const history = data.history;
   const latestMs = history ? Date.parse(history.latest) : Date.now();
   const earliestMs = history && history.earliest ? Date.parse(history.earliest) : latestMs;
-  const spanHours = Math.max(0, (latestMs - earliestMs) / 3600000);
-  const hoursAgo = moment === null ? 0 : Math.max(0, (latestMs - moment) / 3600000);
+  // The stretch the time bar covers: the whole of history, or the window
+  // the reader chose. The moment shown is always somewhere on it.
+  const zoom = useMemo(() => zoomOfView({ from: view.from, to: view.to, span: view.span }), [view.from, view.to, view.span]);
+  const { startMs, endMs } = windowOf(zoom, earliestMs, latestMs);
+  const spanHours = Math.max(0, (endMs - startMs) / 3600000);
+  const hoursAgo = Math.max(0, Math.min(spanHours, (endMs - (moment === null ? latestMs : moment)) / 3600000));
 
   // The tab over the whole of history, for the graph over the time bar.
   const timeline = useTimeline(client, {
@@ -390,23 +402,54 @@ export function Dashboard(props: DashboardProps) {
     });
   }
 
+  function setZoom(next: Zoom | null) {
+    change(viewOfZoom(next));
+  }
+
+  // A window that has been following now stops where it is, once the view
+  // no longer follows now: the moment held would otherwise slide out of it.
+  function stay() {
+    if (zoom && zoom.endMs === null) setZoom({ spanMs: zoom.spanMs, endMs: latestMs });
+  }
+
   // The reader put the time bar somewhere, by dragging it or by a mark: the
   // view holds that moment, and no longer follows now.
   function holdHours(hours: number) {
     setTracking(false);
-    setMoment(heldAt(hours, latestMs));
+    setMoment(heldAt(hours, endMs));
+    stay();
   }
 
   // The time bar on its way back to now.
   function glideHours(hours: number) {
-    setMoment(glidingAt(hours, latestMs));
+    setMoment(glidingAt(hours, endMs));
   }
 
   // The tracking button. Off holds the moment shown. On leaves the moment
-  // to the time bar, which glides back to now.
+  // to the time bar, which glides back to now, unless the bar covers a
+  // window: then the window is moved to end at now, as long as it was, and
+  // the view is at now at once.
   function track(on: boolean) {
     setTracking(on);
-    if (!on) setMoment(pausedAt(moment, latestMs));
+    if (!on) {
+      setMoment(pausedAt(moment, latestMs));
+      stay();
+    } else if (zoom) {
+      setZoom({ spanMs: zoom.spanMs, endMs: null });
+      setMoment(null);
+    }
+  }
+
+  // The reader marked out a stretch of the graph over the bar: that becomes
+  // the window. The moment shown stays if it is inside it, and goes to the
+  // nearer end if it is not.
+  function zoomHours(fromHours: number, toHours: number) {
+    const next = zoomTo(endMs - fromHours * 3600000, endMs - toHours * 3600000, latestMs, tracking);
+    setZoom(next);
+    if (next.endMs === null) return;
+    const stretch = windowOf(next, earliestMs, latestMs);
+    setTracking(false);
+    setMoment(momentIn(moment === null ? latestMs : moment, stretch.startMs, stretch.endMs));
   }
 
   return (
@@ -505,7 +548,11 @@ export function Dashboard(props: DashboardProps) {
           scale={view.scale}
           onScale={(scale) => change({ scale })}
           timeline={timeline}
-          latestMs={latestMs}
+          latestMs={endMs}
+          nowMs={latestMs}
+          windowed={zoom !== null}
+          onWindow={zoomHours}
+          onWhole={() => setZoom(null)}
           environmentNames={environmentNames}
         />
       ) : null}

@@ -789,7 +789,26 @@
   .scale-pick .seg { display: none; }
   .scale-pick .seg button { padding: 5px 9px; font-family: var(--cond); font-weight: 500; letter-spacing: 0.04em; }
 
-  .time-rail { flex: 1; min-width: 0; }
+  .time-rail { position: relative; flex: 1; min-width: 0; }
+  /* Back to the whole of history, from a window. With a graph it sits at
+     the end of the line of words over it, which leave it room. With none
+     it has a line of its own over the slider. */
+  .zoom-out {
+    display: block;
+    margin: 0 8px 4px auto;
+    padding: 0 7px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .zoom-out:hover { color: var(--accent); border-color: var(--accent); }
+  .timebar.has-graph .zoom-out { position: absolute; top: -2px; right: 0; margin: 0 8px 0 0; }
+  .timebar.has-graph.is-windowed .tg-said { padding-right: 84px; }
   /* A sideways drag that starts on the slider is the slider's, and never
      scrolls the page. Up and down from it still does. */
   .dk-time { display: block; width: 100%; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
@@ -880,6 +899,19 @@
   .tg-mark.is-failed { --c: var(--st-broken); }
 
   .tg-cursor { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+
+  /* Where a stretch can be marked out, a finger moved sideways on the graph
+     is the graph's, and one moved up or down still scrolls the page. */
+  .tg-plot.can-mark { cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .tg-marking {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    border: solid var(--accent);
+    border-width: 0 1px;
+    pointer-events: none;
+  }
 
   /* Before the marks have no room for their words, they are said in a few
      letters each. */

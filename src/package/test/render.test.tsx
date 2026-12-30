@@ -332,6 +332,51 @@ test('the time bar says its scale, and marks each scale in its own way', () => {
   assert.equal((hours.match(/class="time-tick is-near-an-end"/g) || []).length, 2, hours);
 });
 
+test('a time bar over a window says so, and how to get back', () => {
+  const timeline = timelineJson as unknown as Timeline;
+  // Two hours that ended at 09:00 on the 10th, looked at a day later, with
+  // the moment shown half an hour before the window's end.
+  const endMs = Date.parse('2026-12-10T09:00:00Z');
+  const bar = renderToStaticMarkup(
+    <TimeBar
+      spanHours={2}
+      hoursAgo={0.5}
+      onHours={nothing}
+      onGlide={nothing}
+      tracking={false}
+      onTracking={nothing}
+      scale="linear"
+      onScale={nothing}
+      timeline={timeline}
+      latestMs={endMs}
+      nowMs={endMs + 24 * 3600000}
+      windowed
+      onWindow={nothing}
+      onWhole={nothing}
+    />,
+  );
+  assert.ok(bar.indexOf('class="timebar has-graph is-windowed"') >= 0, bar);
+  assert.ok(/<button[^>]*class="zoom-out"[^>]*>Zoom out<\/button>/.test(bar));
+  // Its ends say when they are, not "start" and "now".
+  assert.ok(bar.indexOf('10 Dec 07:00') >= 0 && bar.indexOf('10 Dec 09:00') >= 0, bar);
+  assert.equal(bar.indexOf('>start<'), -1);
+  assert.equal(bar.indexOf('>now<'), -1);
+  // How long ago the moment shown is, is from now, not from the bar's end.
+  assert.ok(bar.indexOf('<output class="dk-time-label is-past">25 hours ago</output>') >= 0, bar);
+  // The graph is of the window alone: pods as they stood at 08:30, and a
+  // stretch can be marked out on it.
+  assert.ok(bar.indexOf('Pods <b>10</b>') >= 0, bar);
+  assert.ok(bar.indexOf('class="tg-plot can-mark"') >= 0);
+  assert.equal(bar.indexOf('tg-mark"'), -1, 'the deploy at 06:10 is before the window, and has no mark in it');
+
+  // The whole of history has no way back offered, having nowhere to go back to.
+  const whole = renderToStaticMarkup(
+    <TimeBar spanHours={200} hoursAgo={0} onHours={nothing} onGlide={nothing} tracking onTracking={nothing} timeline={timeline} latestMs={endMs} onWindow={nothing} onWhole={nothing} />,
+  );
+  assert.equal(whole.indexOf('zoom-out'), -1);
+  assert.equal(whole.indexOf('is-windowed'), -1);
+});
+
 test('the graph over the time bar draws the tab at the moment shown', () => {
   const timeline = timelineJson as unknown as Timeline;
   // The bar ends at the timeline's end, and history goes back a week.
