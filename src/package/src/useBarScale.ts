@@ -6,6 +6,7 @@
 // and the graphs of use, which have to put a moment at the same place.
 
 import { useMemo } from 'react';
+import type { Zone } from './format';
 import { scaleFor } from './timeline';
 import type { Scale, ScaleKind } from './timeline';
 
@@ -19,7 +20,15 @@ export interface BarScale {
 // right-hand end. nowMs is now, where that end is not: left out, the stretch
 // ends at now. windowed says the stretch is a window the reader chose, not
 // the whole of history.
-export function useBarScale(kind: ScaleKind, spanHours: number, endMs: number, nowMs: number | undefined, windowed: boolean): BarScale {
+// zone is the zone its dates are written in.
+export function useBarScale(
+  kind: ScaleKind,
+  spanHours: number,
+  endMs: number,
+  nowMs: number | undefined,
+  windowed: boolean,
+  zone: Zone = 'utc',
+): BarScale {
   const endsNow = nowMs === undefined || nowMs - endMs < 1000;
   // The whole of history: the scale only changes when history grows by a
   // quarter of an hour, not with every moment that goes by, and its dates
@@ -29,6 +38,6 @@ export function useBarScale(kind: ScaleKind, spanHours: number, endMs: number, n
   const minute = kind === 'linear' ? Math.floor(endMs / 60000) : 0;
   const span = windowed ? spanHours : quarterHours / 4;
   const end = windowed ? endMs : minute * 60000;
-  const scale = useMemo(() => scaleFor(kind, span, end, { now: endsNow, whole: !windowed }), [kind, span, end, endsNow, windowed]);
+  const scale = useMemo(() => scaleFor(kind, span, end, { now: endsNow, whole: !windowed }, zone), [kind, span, end, endsNow, windowed, zone]);
   return { scale, endsNow };
 }

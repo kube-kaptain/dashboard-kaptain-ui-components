@@ -14,6 +14,7 @@
 
 import { useMemo } from 'react';
 import { formatMoment, formatScore } from '../format';
+import type { Zone } from '../format';
 import { deployInShort, deployMs, deploySaid, heightsOf, indexAt, nearestPlace, scoreLevel, seriesOf, stepPath } from '../timegraph';
 import { hoursAtPlace, placeAtHours } from '../timeline';
 import type { Scale } from '../timeline';
@@ -46,6 +47,8 @@ export interface TimeGraphProps {
   hoursAgo: number;
   // What each environment is called, by its full name.
   environmentNames?: Record<string, string>;
+  // The zone a deploy's time is written in. Left out, it is the page's.
+  zone?: Zone;
   // The reader picked a moment on the graph.
   onHours: (hours: number) => void;
   // The reader marked out a stretch of the graph: its two ends, in hours
@@ -89,7 +92,7 @@ export function TimeGraph(props: TimeGraphProps) {
       .map((deploy) => {
         const moment = deployMs(deploy);
         const name = names[deploy.environment] || deploy.environment;
-        const title = deploySaid(deploy, name) + '. ' + (formatMoment(deploy.startedAt || deploy.at) || '');
+        const title = deploySaid(deploy, name) + '. ' + (formatMoment(deploy.startedAt || deploy.at, false, props.zone) || '');
         return { deploy, moment, place: place(moment), said: deployInShort(deploy, name), title };
       })
       .filter((deploy) => deploy.moment >= startMs && deploy.moment <= latestMs);
@@ -102,7 +105,7 @@ export function TimeGraph(props: TimeGraphProps) {
       pods: stepPath(xs, heightsOf(pods, INSET, STRIP - INSET), WIDE),
       score: stepPath(xs, heightsOf(score.map(scoreLevel), STRIP + GAP + INSET, HIGH - INSET), WIDE),
     };
-  }, [timeline, scale, latestMs, props.environmentNames]);
+  }, [timeline, scale, latestMs, props.environmentNames, props.zone]);
 
   const momentMs = latestMs - props.hoursAgo * HOUR_MS;
   const here = placeAtHours(scale, props.hoursAgo);
@@ -140,13 +143,18 @@ export function TimeGraph(props: TimeGraphProps) {
   return (
     <div className="timegraph">
       <div className="tg-said">
-        <span className="tg-key tg-pods">
+        {/* The words give way on a narrow bar over a window, where the line
+            has the way back to make room for as well: the colours say which
+            is which. */}
+        <span className="tg-key tg-pods" title="Pods">
           <i />
-          Pods <b>{drawn.whole.pods[at]}</b>
+          <span className="tg-word">Pods</span>
+          <b>{drawn.whole.pods[at]}</b>
         </span>
-        <span className="tg-key tg-score" title="The priorities of the tab's rows, summed. Drawn by its order of magnitude.">
+        <span className="tg-key tg-score" title="Score: the priorities of the tab's rows, summed. Drawn by its order of magnitude.">
           <i />
-          Score <b>{formatScore(drawn.whole.score[at])}</b>
+          <span className="tg-word">Score</span>
+          <b>{formatScore(drawn.whole.score[at])}</b>
         </span>
         {reporting < total ? (
           <span className="tg-quiet">

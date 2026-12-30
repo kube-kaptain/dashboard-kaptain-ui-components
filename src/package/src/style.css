@@ -743,6 +743,7 @@
      wherever the dashboard is put. */
   .timebar {
     flex: none;
+    position: relative;
     container: timebar / inline-size;
     background: var(--raised);
     border-top: 2px solid var(--ink);
@@ -753,6 +754,80 @@
     gap: 20px;
     padding: 8px 20px 7px;
   }
+
+  /* What is to the left of the slider: the buttons, and over them, where
+     there is room, the window's two ends. */
+  .time-left { flex: none; display: flex; flex-direction: column; gap: 7px; }
+  .time-buttons { display: flex; align-items: center; gap: 10px; }
+  .time-ends { display: grid; gap: 3px; }
+  .time-end { display: flex; align-items: center; gap: 6px; }
+  .time-end .cap { width: 36px; }
+  .time-end input {
+    padding: 1px 4px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+  &[data-theme="dark"] .time-end input { color-scheme: dark; }
+
+  /* The change before the moment shown, and the one after. */
+  .step-pick { flex: none; display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 2px; overflow: hidden; }
+  .step-pick button {
+    width: 27px;
+    padding: 5px 0;
+    background: var(--surface);
+    border: 0;
+    border-right: 1px solid var(--rule-strong);
+    font-size: 17px;
+    line-height: 17px;
+    color: var(--ink-2);
+  }
+  .step-pick button:last-child { border-right: 0; }
+  .step-pick button:hover:not(:disabled), .shift-btn:hover:not(:disabled) { color: var(--accent); }
+  .step-pick button:disabled, .shift-btn:disabled { color: var(--rule-strong); cursor: default; }
+
+  /* What the bar has no room to show, behind one button: only where it has none. */
+  .menu-btn {
+    display: none;
+    flex: none;
+    width: 32px;
+    padding: 5px 0;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-weight: 700;
+    line-height: 17px;
+    color: var(--ink-2);
+  }
+  .menu-btn.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  /* It opens over the page, on top of the bar. A tap anywhere above the
+     bar is on what lies behind it, and closes it. */
+  .time-menu-back { position: absolute; left: 0; right: 0; bottom: 100%; height: 100vh; z-index: 5; }
+  /* The way out that is looked for first: at its top right corner. */
+  .time-menu-x { position: absolute; top: 4px; right: 4px; padding: 6px 12px; font-size: 18px; line-height: 20px; }
+  .time-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    z-index: 6;
+    display: grid;
+    gap: 12px;
+    padding: 12px 14px 14px;
+    background: var(--raised);
+    border-top: 2px solid var(--ink);
+  }
+  .time-menu-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  .time-menu-row > .cap { min-width: 62px; }
+  .time-menu-ends { display: grid; gap: 8px; }
+  .time-menu .time-end .cap { width: 62px; }
+  /* No smaller than this, or a phone zooms the page in to type in it. */
+  .time-menu .time-end input { padding: 4px 6px; font-size: 16px; }
+  .time-menu .zoom-out { margin: 0; padding: 4px 10px; font-size: 12.5px; }
+  .time-menu-note { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
 
   .track-btn {
     flex: none;
@@ -770,10 +845,9 @@
   .track-btn { width: 86px; text-align: center; }
   .track-btn.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
-  /* The scale: one word that flips where there is room for the longer of
-     the two, as wide for either, and both in short where there is not. */
-  .scale-pick { flex: none; display: inline-flex; }
+  /* The scale: one word that flips, as wide for either. */
   .scale-flip {
+    flex: none;
     width: 104px;
     padding: 5px 11px;
     background: var(--surface);
@@ -786,10 +860,29 @@
     text-align: center;
   }
   .scale-flip:hover { color: var(--ink); border-color: var(--accent); }
-  .scale-pick .seg { display: none; }
-  .scale-pick .seg button { padding: 5px 9px; font-family: var(--cond); font-weight: 500; letter-spacing: 0.04em; }
 
   .time-rail { position: relative; flex: 1; min-width: 0; }
+  /* A window has an arrow at each end, to move it along: the slider, its
+     marks and the graph all give up the same room for them, so a moment is
+     still at the one place across in each. */
+  .timebar.has-shifts .time-rail { padding: 0 28px; }
+  .shift-btn {
+    position: absolute;
+    top: -2px;
+    width: 24px;
+    height: 20px;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-size: 18px;
+    line-height: 1;
+    color: var(--ink-2);
+  }
+  .shift-btn.is-earlier { left: 0; }
+  .shift-btn.is-later { right: 0; }
+  .shift-btn:hover:not(:disabled) { border-color: var(--accent); }
+  .timebar.has-graph .shift-btn { top: 18px; height: 58px; }
   /* Back to the whole of history, from a window. With a graph it sits at
      the end of the line of words over it, which leave it room. With none
      it has a line of its own over the slider. */
@@ -807,7 +900,8 @@
     white-space: nowrap;
   }
   .zoom-out:hover { color: var(--accent); border-color: var(--accent); }
-  .timebar.has-graph .zoom-out { position: absolute; top: -2px; right: 0; margin: 0 8px 0 0; }
+  .timebar.has-graph .time-rail > .zoom-out { position: absolute; top: -2px; right: 0; margin: 0 8px 0 0; }
+  .timebar.has-graph.has-shifts .time-rail > .zoom-out { right: 28px; }
   .timebar.has-graph.is-windowed .tg-said { padding-right: 84px; }
   /* A sideways drag that starts on the slider is the slider's, and never
      scrolls the page. Up and down from it still does. */
@@ -837,7 +931,9 @@
 
   /* As wide as the longest thing it says, always: were it to grow and shrink
      with its words, the slider beside it would change length under a drag. */
-  .time-now { flex: none; display: flex; align-items: baseline; gap: 8px; }
+  .time-now { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .time-as-of { display: flex; align-items: baseline; gap: 8px; }
+  .zone-pick .seg button { padding: 2px 8px; font-size: 12px; }
   .dk-time-label { display: inline-block; width: 19ch; font-family: var(--mono); font-size: 13px; color: var(--ink-2); white-space: nowrap; }
   .dk-time-label.is-past { color: var(--accent); font-weight: 500; }
 
@@ -845,7 +941,7 @@
      in the bar, and what is beside it sits level with the slider, not
      half way up the graph. */
   .timebar.has-graph .timebar-in { align-items: flex-end; }
-  .timebar.has-graph .track-btn, .timebar.has-graph .scale-pick { margin-bottom: 2px; }
+  .timebar.has-graph .time-buttons { margin-bottom: 2px; }
   .timebar.has-graph .time-now { margin-bottom: 9px; }
 
   .timegraph { margin-bottom: 3px; }
@@ -862,6 +958,7 @@
     white-space: nowrap;
   }
   .tg-key { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+  .tg-key b { margin-left: 1px; }
   .tg-key i { width: 10px; height: 2px; border-radius: 1px; }
   .tg-key b { font-weight: 500; color: var(--ink); }
   .tg-pods i { background: var(--accent); }
@@ -998,6 +1095,9 @@
   .metrics-detail { flex: none; margin: 0 20px 8px; }
   .metrics .detail { position: static; max-height: none; overflow: visible; }
   @container metrics (max-width: 999px) {
+    /* A window's arrows take room from each end of the slider: the graphs
+       give up the same, to stay in step with it. */
+    &.is-zoomed .metrics-graphs { padding-left: 48px; padding-right: 48px; }
     .metrics-detail { display: none; }
     .ug-less { display: none; }
     .ug-said { gap: 8px; font-size: 11px; }
@@ -1014,7 +1114,7 @@
   }
   /* With no room for all of it on a line, it stacks: the buttons and the
      moment shown, then the slider across the whole width, then the marks.
-     The scale is both its words in short, side by side. */
+     The scale, the window's ends and the zone go behind the menu button. */
   @container timebar (max-width: 999px) {
     .timebar-in { flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px 7px; }
     .time-rail { order: 3; flex: 0 0 100%; }
@@ -1022,15 +1122,22 @@
     .dk-time-label { text-align: right; }
     .time-ticks { height: 24px; }
     .time-tick { padding: 4px 1px; font-size: 11.5px; line-height: 16px; }
-    .scale-flip { display: none; }
-    .scale-pick .seg { display: inline-flex; }
+    .time-ends, .scale-flip, .zone-pick { display: none; }
+    .menu-btn { display: inline-block; }
+    .time-buttons { gap: 8px; }
     .timebar.has-graph .timebar-in { align-items: center; }
-    .timebar.has-graph .track-btn, .timebar.has-graph .scale-pick, .timebar.has-graph .time-now { margin-bottom: 0; }
+    .timebar.has-graph .time-buttons, .timebar.has-graph .time-now { margin-bottom: 0; }
+  }
+  /* The menu is only for a bar with no room: on one with room it is gone,
+     even if it was open when the bar was narrow. */
+  @container timebar (min-width: 1000px) {
+    .time-menu, .time-menu-back { display: none; }
   }
   /* Narrower still, a date near either end has no room beside the end's own
      mark, and the words before the moment go, and the moment stays. */
   @container timebar (max-width: 599px) {
     .time-tick.is-near-an-end { display: none; }
+    .timebar.is-windowed .tg-word { display: none; }
   }
   @container timebar (max-width: 449px) {
     .time-now .cap { display: none; }
@@ -1039,6 +1146,9 @@
   @container timebar (max-width: 379px) {
     .timebar-in { column-gap: 8px; }
     .track-btn { width: 78px; padding: 5px 6px; }
+    .time-buttons { gap: 6px; }
+    .step-pick button { width: 25px; }
+    .menu-btn { width: 28px; }
   }
   @container timebar (max-width: 339px) {
     .time-tick { font-size: 10.5px; }

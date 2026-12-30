@@ -17,18 +17,22 @@ import { Metrics } from './components/Metrics';
 import { ConfigSheet, HelpSheet } from './components/Sheets';
 import type { ConfigFormat } from './components/Sheets';
 import { TimeBar } from './components/TimeBar';
+import type { Direction } from './components/TimeBar';
+import { setZone } from './format';
+import type { Zone } from './format';
 import defaultLogo from './kaptain-logo.png';
 import { columnWidths, visibleRows } from './rows';
 import type { Mode } from './rows';
 import { buildTable, findGroup, findWorkloadRow } from './table';
-import { glidingAt, heldAt, momentIn, pausedAt, windowOf, zoomTo } from './timeline';
+import { stepFrom, stepsOf } from './timegraph';
+import { glidingAt, heldAt, momentIn, pausedAt, shifted, windowOf, zoomAround, zoomTo } from './timeline';
 import type { ScaleKind, Zoom } from './timeline';
 import type { Config } from './types';
 import { useBarScale } from './useBarScale';
 import { useDashboardData } from './useDashboardData';
 import { subjectOf } from './usegraph';
 import type { UseSubject } from './usegraph';
-import { useTimeline } from './useTimeline';
+import { emptyTimeline, useTimeline } from './useTimeline';
 import { useUse } from './useUse';
 import { DEFAULT_VIEW, viewOfZoom, zoomOfView } from './view';
 import type { Selection, ThemeChoice, View } from './view';
@@ -79,6 +83,7 @@ interface Remembered {
   oneEnvironment?: string | null;
   theme?: ThemeChoice;
   scale?: ScaleKind;
+  zone?: Zone;
 }
 
 function recall(storageKey: string | null): Remembered {
@@ -149,6 +154,10 @@ export function Dashboard(props: DashboardProps) {
   });
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(saved.theme || 'auto');
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
+  // The zone every time on the page is written in: UTC unless the reader
+  // has chosen their own. Told to what writes a time before anything draws.
+  const [zone, setZoneChoice] = useState<Zone>(saved.zone === 'local' ? 'local' : 'utc');
+  setZone(zone);
 
   const [openWorkloads, setOpenWorkloads] = useState<Record<string, boolean>>({});
   const [opened, setOpened] = useState<Record<string, boolean>>({});
@@ -190,8 +199,9 @@ export function Dashboard(props: DashboardProps) {
       oneEnvironment,
       theme: themeChoice,
       scale: view.scale,
+      zone,
     });
-  }, [storageKey, view.tab, view.mode, view.strategy, view.sortKey, view.sortDir, view.scale, widths, configFormat, oneEnvironment, themeChoice]);
+  }, [storageKey, view.tab, view.mode, view.strategy, view.sortKey, view.sortDir, view.scale, widths, configFormat, oneEnvironment, themeChoice, zone]);
 
   const onViewChange = useRef(props.onViewChange);
   onViewChange.current = props.onViewChange;
@@ -369,7 +379,7 @@ export function Dashboard(props: DashboardProps) {
   }, [picked]);
   // The scale everything along the time bar is laid out on, the graphs of
   // use included.
-  const bar = useBarScale(view.scale, spanHours, endMs, latestMs, zoom !== null);
+  const bar = useBarScale(view.scale, spanHours, endMs, latestMs, zoom !== null, zone);
   const use = useUse(client, {
     subject: metrics,
     startMs,
@@ -380,12 +390,22 @@ export function Dashboard(props: DashboardProps) {
   });
 
   // The tab over the whole of history, for the graph over the time bar.
-  const timeline = useTimeline(client, {
+  const timelineRead = useTimeline(client, {
     tab: view.tab,
     strategy: view.strategy,
     earliest: history && history.earliest ? history.earliest : null,
     latestMs,
   });
+  const timeline = timelineRead.timeline;
+  // Until it has been read, the graph draws one with nothing in it: it has
+  // its room from the first, and nothing moves when the real one arrives.
+  // Only where there is none to be had does the graph give up its room.
+  const earliest = history && history.earliest ? history.earliest : null;
+  const awaited = useMemo(() => (earliest ? emptyTimeline(earliest, earliest) : null), [earliest]);
+  const graphed = timeline || (timelineRead.none ? null : awaited);
+  // The moments the graph changes at, to step the moment shown between.
+  const steps = useMemo(() => (timeline ? stepsOf(timeline) : []), [timeline]);
+  const shownMs = moment === null ? latestMs : moment;
   const environmentNames = useMemo(() => {
     const names: Record<string, string> = {};
     (overview ? overview.environments : []).forEach((environment) => {
@@ -481,7 +501,19 @@ export function Dashboard(props: DashboardProps) {
   // the window. The moment shown stays if it is inside it, and goes to the
   // nearer end if it is not.
   function zoomHours(fromHours: number, toHours: number) {
-    const next = zoomTo(endMs - fromHours * 3600000, endMs - toHours * 3600000, latestMs, tracking);
+    stretchTo(endMs - fromHours * 3600000, endMs - toHours * 3600000);
+  }
+
+  // The same, with the stretch's two ends given as moments: as when they
+  // are named, each by its date and time.
+  function stretchTo(oneMs: number, otherMs: number) {
+    windowTo(zoomTo(oneMs, otherMs, latestMs, tracking));
+  }
+
+  // A window put in place. One that stays where it is holds the view to
+  // it: the moment shown stays if it is inside, and goes to the nearer end
+  // if it is not. One that follows now leaves the view following now.
+  function windowTo(next: Zoom) {
     setZoom(next);
     if (next.endMs === null) return;
     const stretch = windowOf(next, earliestMs, latestMs);
@@ -489,8 +521,23 @@ export function Dashboard(props: DashboardProps) {
     setMoment(momentIn(moment === null ? latestMs : moment, stretch.startMs, stretch.endMs));
   }
 
+  // The window moved along by half its length.
+  function shiftWindow(direction: Direction) {
+    if (zoom) windowTo(shifted(zoom, direction, earliestMs, latestMs));
+  }
+
+  // The moment shown, stepped to the change before it or the one after.
+  // A window goes with it, if the change is outside the window.
+  function stepTo(direction: Direction) {
+    const to = stepFrom(steps, moment === null ? latestMs : moment, direction);
+    if (to === null) return;
+    setTracking(false);
+    setMoment(to);
+    if (zoom) setZoom(zoomAround(zoom, to, earliestMs, latestMs));
+  }
+
   return (
-    <div className={'dk-root' + (resizing ? ' is-resizing' : '') + (metrics ? ' is-metrics' : '')} data-theme={theme}>
+    <div className={'dk-root' + (resizing ? ' is-resizing' : '') + (metrics ? ' is-metrics' : '') + (zoom !== null ? ' is-zoomed' : '')} data-theme={theme}>
       <div className="dk-wide">
         <div className="dk-app" ref={appRef}>
           <Masthead
@@ -602,14 +649,21 @@ export function Dashboard(props: DashboardProps) {
           onGlide={glideHours}
           tracking={tracking}
           onTracking={track}
+          onStep={stepTo}
+          canStep={{ earlier: stepFrom(steps, shownMs, -1) !== null, later: stepFrom(steps, shownMs, 1) !== null }}
           scale={view.scale}
           onScale={(scale) => change({ scale })}
-          timeline={timeline}
+          timeline={graphed}
           latestMs={endMs}
           nowMs={latestMs}
           windowed={zoom !== null}
           onWindow={zoomHours}
+          onStretch={stretchTo}
+          onShift={shiftWindow}
+          canShift={{ earlier: startMs > earliestMs + 1000, later: endMs < latestMs - 1000 }}
           onWhole={() => setZoom(null)}
+          zone={zone}
+          onZone={setZoneChoice}
           environmentNames={environmentNames}
         />
       ) : null}

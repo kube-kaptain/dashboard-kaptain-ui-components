@@ -26,12 +26,14 @@ export { UseGraph } from './components/UseGraph';
 export { useDashboardData } from './useDashboardData';
 export type { DashboardData, DashboardQuery } from './useDashboardData';
 export { useTimeline } from './useTimeline';
-export type { TimelineQuery } from './useTimeline';
+export type { TimelineQuery, TimelineRead } from './useTimeline';
 export { useUse } from './useUse';
 export type { UseAsked, UseRead } from './useUse';
 export { useBarScale } from './useBarScale';
 export type { UseSubject } from './usegraph';
 export type { Scale, ScaleKind } from './timeline';
+export type { Direction } from './components/TimeBar';
+export type { Zone } from './format';
 
 export { aggregate, buildTable, comparator, legendCounts, severity, stats, statusLabel, worstStatus } from './table';
 export type { Cell, Column, DataCell, Group, Row, Stats, Summary, Table } from './table';

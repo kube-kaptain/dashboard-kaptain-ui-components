@@ -33,6 +33,9 @@ const MOST_ANSWERS = 40;
 // How many days are asked for at a time.
 const DAYS_AT_ONCE = 4;
 
+// How long after a read fails it is tried again.
+const AGAIN_AFTER_MS = 15000;
+
 const DAY_MS = 86400000;
 
 // A stretch to ask about. With no end it runs up to now.
@@ -145,19 +148,37 @@ interface Held {
   timeline: Timeline;
 }
 
-// Null until it has been read, and for as long as it cannot be: an api
-// from before there were timelines, or a host's client without them.
-export function useTimeline(client: DashboardClient, query: TimelineQuery): Timeline | null {
+export interface TimelineRead {
+  // Null until it has been read, and for as long as it cannot be.
+  timeline: Timeline | null;
+  // There is none to be had: an api from before there were timelines, or a
+  // host's client without them. Until that is known, one is on its way.
+  none: boolean;
+}
+
+export function useTimeline(client: DashboardClient, query: TimelineQuery): TimelineRead {
   const [held, setHeld] = useState<Held | null>(null);
   const latest = useRef({ held, earliest: query.earliest, nowMs: query.latestMs });
   latest.current = { held, earliest: query.earliest, nowMs: query.latestMs };
   // A tab the api has said it has no timeline for is not asked about again.
+  // Kept twice: to be read as it stands by what asks, and to draw by.
   const none = useRef<Record<string, boolean>>({});
+  const [gone, setGone] = useState<Record<string, boolean>>({});
+  const noneFor = (which: string) => {
+    none.current[which] = true;
+    setGone((before) => (before[which] ? before : { ...before, [which]: true }));
+  };
 
   const { tab, strategy } = query;
   const key = tab + '|' + (strategy || '');
   const known = query.earliest !== null;
   const minute = Math.floor(query.latestMs / 60000);
+
+  // A read that failed is tried again before long, whatever else happens.
+  // The minute going by is not enough to rely on: with a moment held, now is
+  // not read again, and no minute goes by here.
+  const [again, setAgain] = useState(0);
+  const retry = useRef<number | null>(null);
 
   // A read of another tab, or by another client, is given up. One of this
   // tab is left to finish however many minutes go by: a long history takes
@@ -167,6 +188,8 @@ export function useTimeline(client: DashboardClient, query: TimelineQuery): Time
     () => () => {
       if (reading.current) reading.current.abort();
       reading.current = null;
+      if (retry.current !== null) window.clearTimeout(retry.current);
+      retry.current = null;
     },
     [client, key],
   );
@@ -189,18 +212,42 @@ export function useTimeline(client: DashboardClient, query: TimelineQuery): Time
       (timeline) => {
         finished();
         if (controller.signal.aborted) return;
-        if (timeline === null) none.current[key] = true;
+        if (timeline === null) noneFor(key);
         else setHeld({ key, timeline });
       },
       (error) => {
         finished();
         if (controller.signal.aborted) return;
         // Not found, or not understood, with nothing read yet: this api has
-        // no timelines. Anything else is tried again with the next minute.
-        if (had === null && error instanceof ApiError && (error.status === 404 || error.status === 400)) none.current[key] = true;
+        // no timelines. Anything else is tried again before long.
+        if (had === null && error instanceof ApiError && (error.status === 404 || error.status === 400)) {
+          noneFor(key);
+          return;
+        }
+        if (retry.current !== null) window.clearTimeout(retry.current);
+        retry.current = window.setTimeout(() => {
+          retry.current = null;
+          setAgain((count) => count + 1);
+        }, AGAIN_AFTER_MS);
       },
     );
-  }, [client, tab, strategy, key, known, minute]);
+  }, [client, tab, strategy, key, known, minute, again]);
 
-  return held && held.key === key ? held.timeline : null;
+  return { timeline: held && held.key === key ? held.timeline : null, none: !!gone[key] };
+}
+
+// A timeline with nothing in it, for the graph over the time bar to draw
+// until the real one has been read: no pods and no score throughout, and no
+// deploys. The graph then has its room from the first, and is drawn into.
+export function emptyTimeline(from: string, to: string): Timeline {
+  return {
+    apiVersion: '',
+    from,
+    to,
+    scope: { kind: 'pipeline', id: '', displayName: '', ordered: false },
+    strategy: { id: '', displayName: '', bandFactor: 10, bands: [] },
+    environments: [],
+    points: [{ at: from, reporting: 0, pods: 0, priority: { highest: 0, sum: 0, rows: 0 }, bands: {} }],
+    deploys: [],
+  };
 }

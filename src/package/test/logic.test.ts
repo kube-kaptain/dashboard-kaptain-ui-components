@@ -9,12 +9,28 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, NetworkError, SignedOutError, createClient } from '../src/client';
 import type { DashboardClient, Fetch } from '../src/client';
-import { compareVersions, formatCpu, formatHours, formatMoment, formatMoments, formatSize, formatSpan, timeSaid } from '../src/format';
+import {
+  compareVersions,
+  formatCpu,
+  formatHours,
+  formatMoment,
+  formatMoments,
+  formatSize,
+  formatSpan,
+  fromInputValue,
+  minutesAhead,
+  partsOf,
+  setZone,
+  timeSaid,
+  toInputValue,
+  zoneInForce,
+  zoneSaid,
+} from '../src/format';
 import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
 import type { DataCell } from '../src/table';
-import { deployInShort, deploySaid, heightsOf, indexAt, joinTimelines, nearestPlace, scoreLevel, seriesOf, stepPath } from '../src/timegraph';
+import { deployInShort, deploySaid, heightsOf, indexAt, joinTimelines, nearestPlace, scoreLevel, seriesOf, stepFrom, stepPath, stepsOf } from '../src/timegraph';
 import {
   glidingAt,
   heldAt,
@@ -27,9 +43,11 @@ import {
   pausedAt,
   placeAtHours,
   scaleFor,
+  shifted,
   sliderMax,
   valueAtHours,
   windowOf,
+  zoomAround,
   zoomTo,
 } from '../src/timeline';
 import type { Grid, HistoryDocument, Overview, Timeline, Use } from '../src/types';
@@ -362,7 +380,9 @@ test('a window of history has a scale of its own, exact at both ends', () => {
   assert.equal(linear.marks[0].short, '09:30');
   assert.equal(linear.marks[linear.marks.length - 1].label, '9 Dec 03:30');
   assert.equal(linear.marks[linear.marks.length - 1].hoursAgo, 30);
-  assert.deepEqual(linear.marks.slice(1, -1).map((mark) => mark.label), ['10 Dec 06:00', '10 Dec 00:00', '9 Dec 18:00', '9 Dec 12:00', '9 Dec 06:00']);
+  // An end that says when it is takes more room than "now" or "start" do,
+  // so the dates nearest each end (06:00 on both days) are left out.
+  assert.deepEqual(linear.marks.slice(1, -1).map((mark) => mark.label), ['10 Dec 00:00', '9 Dec 18:00', '9 Dec 12:00']);
   assert.ok(Math.abs(placeAtHours(linear, 15) - 0.5) < 1e-9);
 
   // Logarithmic: the far end is the window's own, wherever the usual marks
@@ -371,6 +391,8 @@ test('a window of history has a scale of its own, exact at both ends', () => {
   const log = scaleFor('log', 30, end, past);
   assert.deepEqual(log.marks.map((mark) => mark.hoursAgo), [0, 1, 6, 24, 30]);
   assert.deepEqual(log.marks.map((mark) => mark.label), ['10 Dec 09:30', '10 Dec 08:30', '10 Dec 03:30', '9 Dec 09:30', '9 Dec 03:30']);
+  // In short, the marks between say how far before the window's end they are.
+  assert.deepEqual(log.marks.map((mark) => mark.short), ['09:30', '-1h', '-6h', '-1d', '03:30']);
   assert.deepEqual(marksFor(28, true).map((mark) => mark.hoursAgo), [0, 1, 6, 28], 'a day back is too near the end of twenty-eight hours');
   assert.equal(hoursAtValue(log, 0), 30, 'the slider reaches the very start of the window');
   // The whole of history is not held to that: three weeks and a day is a
@@ -436,6 +458,83 @@ test('a stretch marked out becomes the window, and the moment shown stays inside
   assert.deepEqual(viewFromQuery('span=soon&from=whenever&to=never'), {});
 });
 
+test('a window is moved along, and goes with the moment when it is stepped out of it', () => {
+  const now = Date.parse('2026-12-10T09:30:00Z');
+  const hour = 3600000;
+  const earliest = now - 500 * hour;
+  // A day that ended six hours back: half a day earlier, and half a day later.
+  const day = { spanMs: 24 * hour, endMs: now - 6 * hour };
+  assert.deepEqual(shifted(day, -1, earliest, now), { spanMs: 24 * hour, endMs: now - 18 * hour });
+  // Later would be past now: it stops at now, and stays there.
+  assert.deepEqual(shifted(day, 1, earliest, now), { spanMs: 24 * hour, endMs: now });
+  // Nor does it start before history does.
+  assert.deepEqual(shifted({ spanMs: 24 * hour, endMs: earliest + 30 * hour }, -1, earliest, now), { spanMs: 24 * hour, endMs: earliest + 24 * hour });
+  // One that was following now is put where it is moved to.
+  assert.deepEqual(shifted({ spanMs: 24 * hour, endMs: null }, -1, earliest, now), { spanMs: 24 * hour, endMs: now - 12 * hour });
+  // A window longer than history is moved all the same, with nothing to hold it to.
+  assert.deepEqual(shifted({ spanMs: 600 * hour, endMs: now - hour }, -1, earliest, now).endMs, now - 301 * hour);
+
+  // A moment inside the window leaves it where it is. One outside takes
+  // the window with it, to stand at its middle.
+  assert.deepEqual(zoomAround(day, now - 10 * hour, earliest, now), day);
+  assert.deepEqual(zoomAround(day, now - 100 * hour, earliest, now), { spanMs: 24 * hour, endMs: now - 88 * hour });
+  assert.deepEqual(zoomAround(day, now - hour, earliest, now), { spanMs: 24 * hour, endMs: now }, 'as near its middle as now allows');
+  assert.deepEqual(zoomAround({ spanMs: 24 * hour, endMs: null }, now - 2 * hour, earliest, now), { spanMs: 24 * hour, endMs: now }, 'one that followed now stops where it is');
+
+  // The moments to step between: each change of what the graph draws, and
+  // each deploy, oldest first.
+  const steps = stepsOf(timeline);
+  const at = (time: string) => Date.parse('2026-12-10T' + time + 'Z');
+  assert.deepEqual(steps, [at('06:10:00'), at('07:42:02'), at('08:19:48'), at('08:26:48'), at('08:52:00'), at('09:14:00')]);
+  assert.equal(stepFrom(steps, at('08:00:00'), -1), at('07:42:02'));
+  assert.equal(stepFrom(steps, at('08:00:00'), 1), at('08:19:48'));
+  // From a change itself, to the one before it and the one after.
+  assert.equal(stepFrom(steps, at('08:19:48'), -1), at('07:42:02'));
+  assert.equal(stepFrom(steps, at('08:19:48'), 1), at('08:26:48'));
+  // And none past either end.
+  assert.equal(stepFrom(steps, at('06:10:00'), -1), null);
+  assert.equal(stepFrom(steps, at('09:30:00'), 1), null);
+  assert.equal(stepFrom([], now, 1), null);
+});
+
+test('a time is written in the zone asked for', () => {
+  const at = '2026-01-25T13:45:09Z';
+  const ms = Date.parse(at);
+  assert.equal(formatMoment(at, false, 'utc'), '25th Jan 2026, 13:45 UTC');
+  assert.equal(zoneSaid(ms, 'utc'), 'UTC');
+  assert.deepEqual(partsOf(ms, 'utc'), { year: 2026, month: 0, date: 25, day: 0, hours: 13, minutes: 45, seconds: 9 });
+  assert.equal(toInputValue(ms, 'utc'), '2026-01-25T13:45');
+  assert.equal(fromInputValue('2026-01-25T13:45', 'utc'), Date.parse('2026-01-25T13:45:00Z'));
+  assert.equal(fromInputValue('', 'utc'), null);
+  assert.equal(fromInputValue('next week', 'utc'), null);
+
+  // The reader's own zone, whatever it is where this runs: the same moment,
+  // said by that clock, and named by how far it is from UTC.
+  const ahead = -new Date(ms).getTimezoneOffset();
+  assert.equal(minutesAhead(ms, 'local'), ahead);
+  assert.equal(partsOf(ms, 'local').hours, new Date(ms).getHours());
+  assert.equal(fromInputValue(toInputValue(ms, 'local'), 'local'), Date.parse('2026-01-25T13:45:00Z'), 'out and back is the same minute');
+  assert.ok(/^UTC[+-]\d+(:\d\d)?$/.test(zoneSaid(ms, 'local')), zoneSaid(ms, 'local'));
+  assert.ok((formatMoment(at, false, 'local') || '').indexOf(zoneSaid(ms, 'local')) > 0);
+
+  // With no zone asked for, it is the page's: UTC until the reader chooses.
+  assert.equal(zoneInForce(), 'utc');
+  assert.equal(formatMoment(at), '25th Jan 2026, 13:45 UTC');
+  setZone('local');
+  assert.equal(formatMoment(at), formatMoment(at, false, 'local'));
+  setZone('utc');
+
+  // The linear scale's dates are whole by the zone's clock: a day apart
+  // either way, and at the same places when the zone is UTC.
+  const end = Date.parse('2026-12-10T09:30:00Z');
+  assert.deepEqual(linearScale(504, end, 'utc'), linearScale(504, end));
+  const local = linearScale(100, end, 'local').marks.slice(1, -1);
+  local.forEach((mark) => {
+    const parts = partsOf(end - mark.hoursAgo * 3600000, 'local');
+    assert.equal(parts.hours * 60 + parts.minutes, 0, mark.label + ' is a midnight by the local clock');
+  });
+});
+
 test('a timeline becomes lines of steps, and answers join into one', () => {
   const series = seriesOf(timeline);
   assert.deepEqual(series.pods, [9, 10, 7, 10, 10, 11]);
@@ -453,6 +552,7 @@ test('a timeline becomes lines of steps, and answers join into one', () => {
   // The least value is at the bottom of its strip and the most at the top.
   assert.deepEqual(heightsOf([7, 11, 9], 2, 22), [22, 2, 12]);
   assert.deepEqual(heightsOf([4, 4], 2, 22), [12, 12], 'one value throughout runs along the middle');
+  assert.deepEqual(heightsOf([0, 0], 2, 22), [22, 22], 'unless it is nothing at all, which is the floor');
   // A score is drawn by its order of magnitude: each band a level.
   assert.equal(scoreLevel(0), 0);
   assert.ok(Math.abs(scoreLevel(10000) - scoreLevel(1000) - 1) < 0.001);

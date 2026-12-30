@@ -10,6 +10,9 @@
 // marks are dates. Either way the bar runs from the past on the left to now
 // on the right, and between two marks time runs evenly.
 
+import { MONTHS, minutesAhead, partsOf, twoDigits } from './format';
+import type { MomentParts, Zone } from './format';
+
 export type ScaleKind = 'log' | 'linear';
 
 export interface Mark {
@@ -97,28 +100,26 @@ const MINUTE_MS = 60000;
 // left out.
 const TOO_NEAR_AN_END = 0.06;
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // Weeks are counted from a Monday. The first moment there is a number for
 // was a Thursday.
 const TO_A_MONDAY_MINUTES = 4 * DAY_MINUTES;
 
-function twoDigits(amount: number): string {
-  return (amount < 10 ? '0' : '') + amount;
+function dateOf(parts: MomentParts): string {
+  return parts.date + ' ' + MONTHS[parts.month];
 }
 
-function dateOf(moment: Date): string {
-  return moment.getUTCDate() + ' ' + MONTHS[moment.getUTCMonth()];
-}
-
-function timeOf(moment: Date): string {
-  return twoDigits(moment.getUTCHours()) + ':' + twoDigits(moment.getUTCMinutes());
+function timeOf(parts: MomentParts): string {
+  return twoDigits(parts.hours) + ':' + twoDigits(parts.minutes);
 }
 
 // The linear scale for a stretch that goes back so many hours from a moment:
-// its two ends, and between them dates, in UTC, at whole days, hours or
-// minutes, each where it falls.
-export function linearScale(spanHours: number, latestMs: number): Scale {
+// its two ends, and between them dates at whole days, hours or minutes,
+// each where it falls. Whole by the clock of the zone the dates are written
+// in: midnight is the reader's own where the reader's own clock is used. The
+// zone is taken to be as far from UTC all along the stretch as it is at its
+// end: across a change of the clocks, the marks before it are an hour out.
+export function linearScale(spanHours: number, latestMs: number, zone: Zone = 'utc'): Scale {
   const now: Mark = { label: 'now', short: 'now', hoursAgo: 0, place: 1 };
   if (!(spanHours > 0)) return { kind: 'linear', marks: [now], max: LINEAR_MAX };
 
@@ -131,7 +132,8 @@ export function linearScale(spanHours: number, latestMs: number): Scale {
       break;
     }
   }
-  const offset = gap >= WEEK_MINUTES ? TO_A_MONDAY_MINUTES : 0;
+  // A gap counted from a Monday, and from midnight by the zone's clock.
+  const offset = (gap >= WEEK_MINUTES ? TO_A_MONDAY_MINUTES : 0) - minutesAhead(latestMs, zone);
   const latestMinutes = latestMs / MINUTE_MS;
   const between: Mark[] = [];
   // From the last whole gap before the end, back to where the stretch starts.
@@ -139,12 +141,12 @@ export function linearScale(spanHours: number, latestMs: number): Scale {
     const hoursAgo = (latestMinutes - at) / 60;
     const place = 1 - hoursAgo / spanHours;
     if (place < TOO_NEAR_AN_END || place > 1 - TOO_NEAR_AN_END) continue;
-    const moment = new Date(at * MINUTE_MS);
-    const date = dateOf(moment);
-    const time = timeOf(moment);
+    const parts = partsOf(at * MINUTE_MS, zone);
+    const date = dateOf(parts);
+    const time = timeOf(parts);
     between.push(
       gap >= DAY_MINUTES
-        ? { label: DAYS[moment.getUTCDay()] + ' ' + date, short: date, hoursAgo, place }
+        ? { label: DAYS[parts.day] + ' ' + date, short: date, hoursAgo, place }
         : { label: date + ' ' + time, short: time, hoursAgo, place },
     );
   }
@@ -164,20 +166,35 @@ const WHOLE_TO_NOW: Ends = { now: true, whole: true };
 // How long a stretch has to be before its marks say days, not times of day.
 const DATES_FROM_HOURS = 48;
 
+// How near an end that says when it is a date of the linear scale may stand.
+const BESIDE_A_DATED_END = 0.13;
+
 // The scale for a stretch of so many hours up to a moment. Its marks say
 // "now" and "start" only of an end that is that, and how long ago only when
 // the stretch ends at now: any other mark says when it is.
-export function scaleFor(kind: ScaleKind, spanHours: number, latestMs: number, ends: Ends = WHOLE_TO_NOW): Scale {
-  const scale = kind === 'linear' ? linearScale(spanHours, latestMs) : logScale(spanHours, !ends.whole);
+export function scaleFor(kind: ScaleKind, spanHours: number, latestMs: number, ends: Ends = WHOLE_TO_NOW, zone: Zone = 'utc'): Scale {
+  const scale = kind === 'linear' ? linearScale(spanHours, latestMs, zone) : logScale(spanHours, !ends.whole);
   if (ends.now && ends.whole) return scale;
   const last = scale.marks.length - 1;
-  const marks = scale.marks.map((mark, index) => {
-    const nearEnd = index === 0;
-    const farEnd = index === last && last > 0;
-    if (nearEnd ? ends.now : farEnd ? ends.whole : kind === 'linear' || ends.now) return mark;
-    const moment = new Date(latestMs - mark.hoursAgo * HOUR_MS);
-    return { ...mark, label: dateOf(moment) + ' ' + timeOf(moment), short: spanHours < DATES_FROM_HOURS ? timeOf(moment) : dateOf(moment) };
-  });
+  const marks = scale.marks
+    // An end that says when it is takes more room than "now" or "start":
+    // a date of the linear scale that near it is left out.
+    .filter((mark, index) => {
+      if (kind !== 'linear' || index === 0 || index === last) return true;
+      return (ends.whole || mark.place >= BESIDE_A_DATED_END) && (ends.now || mark.place <= 1 - BESIDE_A_DATED_END);
+    })
+    .map((mark, index, kept) => {
+      const nearEnd = index === 0;
+      const farEnd = index === kept.length - 1 && kept.length > 1;
+      if (nearEnd ? ends.now : farEnd ? ends.whole : kind === 'linear' || ends.now) return mark;
+      const parts = partsOf(latestMs - mark.hoursAgo * HOUR_MS, zone);
+      const said = dateOf(parts) + ' ' + timeOf(parts);
+      // A logarithmic mark between the ends of a window in the past: in
+      // short, how far it is before the window's end, since the dates of
+      // marks an hour and six hours back are the one date.
+      if (!nearEnd && !farEnd) return { ...mark, label: said, short: '-' + mark.short };
+      return { ...mark, label: said, short: spanHours < DATES_FROM_HOURS ? timeOf(parts) : dateOf(parts) };
+    });
   return { ...scale, marks };
 }
 
@@ -250,6 +267,30 @@ export function zoomTo(oneMs: number, otherMs: number, nowMs: number, tracking: 
   const endMs = Math.min(Math.max(oneMs, otherMs), nowMs);
   const spanMs = Math.max(LEAST_WINDOW_MS, endMs - Math.min(oneMs, otherMs));
   return { spanMs, endMs: tracking && nowMs - endMs < 1000 ? null : endMs };
+}
+
+// A window's end, held inside history: no later than now, and no earlier
+// than leaves the window starting where history does, for a window shorter
+// than history is.
+function endHeld(endMs: number, spanMs: number, earliestMs: number, nowMs: number): number {
+  const least = spanMs < nowMs - earliestMs ? earliestMs + spanMs : endMs;
+  return Math.min(nowMs, Math.max(least, endMs));
+}
+
+// A window moved along by half its length, earlier or later. It stays where
+// it is put: one that had been following now no longer does.
+export function shifted(zoom: Zoom, direction: -1 | 1, earliestMs: number, nowMs: number): Zoom {
+  const endMs = zoom.endMs === null ? nowMs : zoom.endMs;
+  return { spanMs: zoom.spanMs, endMs: endHeld(endMs + (direction * zoom.spanMs) / 2, zoom.spanMs, earliestMs, nowMs) };
+}
+
+// A window moved, as long as it was, to have a moment in it: left where it
+// is if the moment is inside it already, and put with the moment at its
+// middle if it is not.
+export function zoomAround(zoom: Zoom, moment: number, earliestMs: number, nowMs: number): Zoom {
+  const endMs = zoom.endMs === null ? nowMs : zoom.endMs;
+  if (moment >= endMs - zoom.spanMs && moment <= endMs) return { spanMs: zoom.spanMs, endMs };
+  return { spanMs: zoom.spanMs, endMs: endHeld(moment + zoom.spanMs / 2, zoom.spanMs, earliestMs, nowMs) };
 }
 
 // A moment kept inside a stretch: where it is if it is inside, and at the

@@ -50,6 +50,38 @@ export function joinTimelines(earlier: Timeline, later: Timeline): Timeline {
   return { ...later, from: earlier.from, points, deploys };
 }
 
+// The moments worth stepping to: each at which what the graph draws
+// changed, and each deploy. Oldest first, and none twice. The first point is
+// only where the timeline opens, not a change.
+export function stepsOf(timeline: Timeline): number[] {
+  const moments = timeline.points
+    .slice(1)
+    .map((point) => Date.parse(point.at))
+    .concat(timeline.deploys.map(deployMs))
+    .filter((moment) => !Number.isNaN(moment))
+    .sort((a, b) => a - b);
+  return moments.filter((moment, index) => index === 0 || moment !== moments[index - 1]);
+}
+
+// Two moments nearer than this are the same one, for stepping: what is
+// shown is held to the second.
+const SAME_MS = 1000;
+
+// The change before a moment, or the one after it. Null when there is none
+// that way.
+export function stepFrom(steps: number[], moment: number, direction: -1 | 1): number | null {
+  if (direction < 0) {
+    for (let index = steps.length - 1; index >= 0; index--) {
+      if (steps[index] <= moment - SAME_MS) return steps[index];
+    }
+    return null;
+  }
+  for (let index = 0; index < steps.length; index++) {
+    if (steps[index] >= moment + SAME_MS) return steps[index];
+  }
+  return null;
+}
+
 // A timeline's points as columns of numbers, for drawing and for looking up.
 export interface Series {
   times: number[];
@@ -82,11 +114,13 @@ export function indexAt(times: number[], moment: number): number {
 
 // Where a value falls between the top and bottom of a strip so many units
 // high, the least of the values at the bottom and the most at the top. With
-// one value throughout, it runs along the middle.
+// one value throughout, it runs along the middle, unless that value is
+// nothing at all.
 export function heightsOf(values: number[], top: number, bottom: number): number[] {
   const least = Math.min.apply(null, values);
   const most = Math.max.apply(null, values);
-  if (most === least) return values.map(() => (top + bottom) / 2);
+  // Nothing at all throughout is the floor, not the middle.
+  if (most === least) return values.map(() => (most === 0 ? bottom : (top + bottom) / 2));
   return values.map((value) => bottom - ((value - least) / (most - least)) * (bottom - top));
 }
 

@@ -22,6 +22,7 @@ import { buildTable } from '../src/table';
 import type { DataCell, Table } from '../src/table';
 import { scaleFor } from '../src/timeline';
 import type { Config, Grid as GridDocument, Overview, Timeline, Use } from '../src/types';
+import { emptyTimeline } from '../src/useTimeline';
 import type { UseRead } from '../src/useUse';
 import type { Selection } from '../src/view';
 import apiGridOutOfDateJson from './fixtures/api-grid-out-of-date.json';
@@ -307,19 +308,18 @@ test('the time bar says its scale, and marks each scale in its own way', () => {
         latestMs={latestMs}
       />,
     );
-  // Logarithmic: the word in full where there is room, and both in short
-  // with this one marked where there is not. Its marks say how long ago.
+  // Logarithmic: the word, which flips, and a menu button for a bar with no
+  // room for it. Its marks say how long ago.
   const log = draw('log');
   assert.ok(/<button[^>]*class="scale-flip"[^>]*>Logarithmic<\/button>/.test(log), log);
-  assert.ok(log.indexOf('<button type="button" class="is-on" aria-pressed="true">Log</button>') >= 0, log);
-  assert.ok(log.indexOf('<button type="button" aria-pressed="false">Lin</button>') >= 0);
+  assert.ok(/<button[^>]*class="menu-btn"[^>]*aria-expanded="false"/.test(log), log);
+  assert.equal(log.indexOf('time-menu"'), -1, 'the menu is shut until it is asked for');
   assert.ok(log.indexOf('2 weeks ago') >= 0);
   assert.equal(log.indexOf('30 Nov'), -1);
   // Linear: the same the other way about, and its marks are dates, each
   // put where its moment falls.
   const linear = draw('linear');
   assert.ok(/<button[^>]*class="scale-flip"[^>]*>Linear<\/button>/.test(linear), linear);
-  assert.ok(linear.indexOf('<button type="button" class="is-on" aria-pressed="true">Lin</button>') >= 0);
   assert.ok(linear.indexOf('Mon 30 Nov') >= 0);
   assert.equal(linear.indexOf('weeks ago'), -1);
   assert.ok(/class="time-tick"[^>]*style="left:calc\(8px \+ \(100% - 16px\) \* 0\.50496/.test(linear), linear);
@@ -437,7 +437,7 @@ test('a time bar over a window says so, and how to get back', () => {
   assert.ok(bar.indexOf('<output class="dk-time-label is-past">25 hours ago</output>') >= 0, bar);
   // The graph is of the window alone: pods as they stood at 08:30, and a
   // stretch can be marked out on it.
-  assert.ok(bar.indexOf('Pods <b>10</b>') >= 0, bar);
+  assert.ok(bar.indexOf('Pods</span><b>10</b>') >= 0, bar);
   assert.ok(bar.indexOf('class="tg-plot can-mark"') >= 0);
   assert.equal(bar.indexOf('tg-mark"'), -1, 'the deploy at 06:10 is before the window, and has no mark in it');
 
@@ -447,6 +447,86 @@ test('a time bar over a window says so, and how to get back', () => {
   );
   assert.equal(whole.indexOf('zoom-out'), -1);
   assert.equal(whole.indexOf('is-windowed'), -1);
+});
+
+test('the time bar steps between changes, moves a window along, and names its ends', () => {
+  const timeline = timelineJson as unknown as Timeline;
+  const endMs = Date.parse('2026-12-10T09:00:00Z');
+  const draw = (more: Partial<Parameters<typeof TimeBar>[0]>) =>
+    renderToStaticMarkup(
+      <TimeBar
+        spanHours={2}
+        hoursAgo={0.5}
+        onHours={nothing}
+        onGlide={nothing}
+        tracking={false}
+        onTracking={nothing}
+        timeline={timeline}
+        latestMs={endMs}
+        nowMs={endMs + 24 * 3600000}
+        windowed
+        onWhole={nothing}
+        {...more}
+      />,
+    );
+
+  // Nothing is offered that nothing was given to do.
+  const bare = draw({});
+  ['step-pick', 'shift-btn', 'time-end', 'zone-pick', 'menu-btn'].forEach((part) => assert.equal(bare.indexOf(part), -1, part));
+
+  // The change before and the one after, each offered only if there is one.
+  const steps = draw({ onStep: nothing, canStep: { earlier: true, later: false } });
+  assert.ok(/<button[^>]*aria-label="Previous change"[^>]*>‹<\/button>/.test(steps), steps);
+  assert.equal(/<button[^>]*aria-label="Previous change"[^>]*disabled/.test(steps), false);
+  assert.ok(/<button[^>]*aria-label="Next change"[^>]*disabled=""/.test(steps), steps);
+
+  // A window has an arrow at each end, and the bar says it has.
+  const shifts = draw({ onShift: nothing, canShift: { earlier: true, later: true } });
+  assert.ok(shifts.indexOf('class="timebar has-graph is-windowed has-shifts"') >= 0, shifts);
+  assert.ok(shifts.indexOf('aria-label="Move the window earlier"') >= 0 && shifts.indexOf('aria-label="Move the window later"') >= 0);
+  // The whole of history has nowhere to be moved to.
+  const whole = renderToStaticMarkup(
+    <TimeBar spanHours={200} hoursAgo={0} onHours={nothing} onGlide={nothing} tracking onTracking={nothing} latestMs={endMs} onShift={nothing} />,
+  );
+  assert.equal(whole.indexOf('shift-btn'), -1);
+
+  // The window's two ends, each as a date and time to the minute, in UTC
+  // unless the reader's own zone was asked for, and neither to be put past
+  // the other, nor the end past now.
+  const named = draw({ onStretch: nothing });
+  assert.ok(/<input type="datetime-local" max="2026-12-10T08:59" value="2026-12-10T07:00"\/>/.test(named), named);
+  assert.ok(/<input type="datetime-local" min="2026-12-10T07:01" max="2026-12-11T09:00" value="2026-12-10T09:00"\/>/.test(named), named);
+  assert.ok(named.indexOf('menu-btn') >= 0, 'and a menu for a bar with no room for them');
+
+  // The zone times are written in, for the reader to choose.
+  const zoned = draw({ zone: 'utc', onZone: nothing });
+  assert.ok(zoned.indexOf('<button type="button" class="is-on" aria-pressed="true">UTC</button>') >= 0, zoned);
+  assert.ok(zoned.indexOf('<button type="button" aria-pressed="false">Local</button>') >= 0);
+});
+
+test('the graph has its room before there is anything to draw in it', () => {
+  // What the bar is given until the real timeline has been read.
+  const latestMs = Date.parse('2026-12-10T09:30:00Z');
+  const waiting = renderToStaticMarkup(
+    <TimeBar
+      spanHours={200}
+      hoursAgo={0}
+      onHours={nothing}
+      onGlide={nothing}
+      tracking
+      onTracking={nothing}
+      timeline={emptyTimeline('2026-12-02T01:30:00Z', '2026-12-02T01:30:00Z')}
+      latestMs={latestMs}
+    />,
+  );
+  assert.ok(waiting.indexOf('class="timebar has-graph"') >= 0, waiting);
+  assert.ok(waiting.indexOf('Pods</span><b>0</b>') >= 0 && waiting.indexOf('Score</span><b>0</b>') >= 0);
+  assert.equal((waiting.match(/class="tg-line /g) || []).length, 2, 'both lines, flat');
+  // Along the floor of each strip, not across its middle.
+  assert.ok(waiting.indexOf('d="M0 21.5H1000"') >= 0 && waiting.indexOf('d="M0 50.5H1000"') >= 0, waiting);
+  assert.equal(waiting.indexOf('tg-mark"'), -1);
+  assert.equal(waiting.indexOf('reporting'), -1);
+  assert.equal(waiting.indexOf('tg-quiet-span'), -1);
 });
 
 test('the graph over the time bar draws the tab at the moment shown', () => {
@@ -469,8 +549,8 @@ test('the graph over the time bar draws the tab at the moment shown', () => {
     );
   const late = draw('2026-12-10T09:20:00Z');
   assert.ok(late.indexOf('class="timebar has-graph"') >= 0);
-  assert.ok(late.indexOf('Pods <b>11</b>') >= 0, late);
-  assert.ok(late.indexOf('Score <b>12,040</b>') >= 0);
+  assert.ok(late.indexOf('Pods</span><b>11</b>') >= 0, late);
+  assert.ok(late.indexOf('Score</span><b>12,040</b>') >= 0);
   assert.equal(late.indexOf('reporting'), -1, 'every environment reporting needs no saying');
   assert.equal(late.indexOf('tg-deploy'), -1, 'nowhere near a deploy');
   assert.equal((late.match(/class="tg-mark"/g) || []).length, 1, 'one mark for the one deploy');
@@ -478,7 +558,7 @@ test('the graph over the time bar draws the tab at the moment shown', () => {
   assert.equal((late.match(/class="tg-quiet-span"/g) || []).length, 1, 'the stretch with prod out of date is shaded');
   // While prod was out of date, its pods and score were not counted.
   const quiet = draw('2026-12-10T08:22:00Z');
-  assert.ok(quiet.indexOf('Pods <b>7</b>') >= 0);
+  assert.ok(quiet.indexOf('Pods</span><b>7</b>') >= 0);
   assert.ok(quiet.indexOf('2 of 3 reporting') >= 0);
   // At the deploy, the deploy is said.
   const deploying = draw('2026-12-10T06:10:00Z');
