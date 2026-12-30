@@ -18,13 +18,20 @@ export { Foot, Masthead, Segmented, Tabs, Toolbar } from './components/Chrome';
 export { Detail } from './components/Detail';
 export { Grid } from './components/Grid';
 export { ConfigSheet, HelpSheet } from './components/Sheets';
+export { Metrics } from './components/Metrics';
 export { TimeBar } from './components/TimeBar';
 export { TimeGraph } from './components/TimeGraph';
+export { UseGraph } from './components/UseGraph';
 
 export { useDashboardData } from './useDashboardData';
 export type { DashboardData, DashboardQuery } from './useDashboardData';
 export { useTimeline } from './useTimeline';
 export type { TimelineQuery } from './useTimeline';
+export { useUse } from './useUse';
+export type { UseAsked, UseRead } from './useUse';
+export { useBarScale } from './useBarScale';
+export type { UseSubject } from './usegraph';
+export type { Scale, ScaleKind } from './timeline';
 
 export { aggregate, buildTable, comparator, legendCounts, severity, stats, statusLabel, worstStatus } from './table';
 export type { Cell, Column, DataCell, Group, Row, Stats, Summary, Table } from './table';

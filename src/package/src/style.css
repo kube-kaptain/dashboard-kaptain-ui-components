@@ -913,6 +913,99 @@
     pointer-events: none;
   }
 
+  /* --- Metrics -------------------------------------------------------------- */
+
+  /* The graphs of use take the page's place over the time bar, which stays.
+     Under their heading, the three have all the height there is, a third
+     each, down to a least each needs. Whatever is more than that is a
+     scroll down: the detail, and on a screen too short, some of the graphs. */
+  &.is-metrics .dk-wide { display: none; }
+  .metrics {
+    flex: 1 1 0;
+    min-height: 0;
+    container: metrics / inline-size;
+    display: flex;
+    flex-direction: column;
+  }
+  .metrics-scroll { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .metrics-tools { flex: none; display: flex; align-items: center; gap: 10px; }
+  .metrics-tools .zoom-out { margin: 0; padding: 2px 8px; font-size: 11.5px; }
+  .metrics-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px 7px 20px;
+    background: var(--raised);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+  .metrics-head .x { padding: 0 8px; font-size: 18px; line-height: 22px; }
+  .metrics-kind {
+    margin-left: 8px;
+    font-family: var(--cond);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .metrics-stale { margin-left: 8px; font-size: 12px; color: var(--st-broken); }
+  .metrics-none { margin: 0; padding: 40px 20px; color: var(--ink-3); }
+
+  /* As far in from each side as the graph over the time bar is on a narrow
+     screen, so that a moment is at the same place across in all of them. */
+  .metrics-graphs { flex: 0 0 100%; min-height: 420px; display: flex; flex-direction: column; gap: 8px; padding: 8px 20px; }
+  .metrics-graphs > .ug, .metrics-disk { flex: 1 1 0; min-height: 0; }
+  .metrics-disk { display: flex; flex-direction: column; gap: 6px; }
+  .metrics-disk > .ug { flex: 1 1 0; min-height: 0; }
+
+  .ug { display: flex; flex-direction: column; }
+  .ug-said {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 3px;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 15px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .ug-said > * { flex: none; }
+  .ug-name { min-width: 58px; font-family: var(--cond); font-size: 12.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
+  .ug-now { font-weight: 500; color: var(--accent); }
+  .ug-key { display: inline-flex; align-items: center; gap: 5px; }
+  .ug-key i { width: 14px; height: 0; border-top: 2px solid; }
+  .ug-request i { border-top-style: dashed; color: var(--ink-2); }
+  .ug-limit i { color: var(--st-broken); }
+
+  .ug-plot { position: relative; flex: 1 1 0; min-height: 40px; background: color-mix(in srgb, var(--ink) 4%, transparent); cursor: pointer; }
+  .ug-plot.can-mark { cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .ug-lines { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .ug-rule { stroke: var(--rule); stroke-width: 1; }
+  .ug-floor { stroke: var(--rule-strong); stroke-width: 1; }
+  .ug-line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .ug-line-use { stroke: var(--accent); stroke-width: 2; }
+  .ug-line-average { stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 1.5; }
+  .ug-line-request { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .ug-line-limit { stroke: var(--st-broken); stroke-width: 1.5; }
+
+  /* The detail of what was picked, as it was under the grid, where the
+     screen is wide enough for it. */
+  .metrics-detail { flex: none; margin: 0 20px 8px; }
+  .metrics .detail { position: static; max-height: none; overflow: visible; }
+  @container metrics (max-width: 999px) {
+    .metrics-detail { display: none; }
+    .ug-less { display: none; }
+    .ug-said { gap: 8px; font-size: 11px; }
+    .ug-name { min-width: 0; }
+  }
+
+  .detail-metrics { margin-left: 10px; align-self: center; }
+
   /* Before the marks have no room for their words, they are said in a few
      letters each. */
   @container timebar (max-width: 1299px) {

@@ -13,13 +13,16 @@ import { Dashboard } from '../src/Dashboard';
 import { Foot, Masthead, SignedOut, Tabs, Toolbar } from '../src/components/Chrome';
 import { Detail } from '../src/components/Detail';
 import { Grid } from '../src/components/Grid';
+import { Metrics } from '../src/components/Metrics';
 import { ConfigSheet, HelpSheet } from '../src/components/Sheets';
 import { TimeBar } from '../src/components/TimeBar';
 import { columnWidths, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
 import { buildTable } from '../src/table';
 import type { DataCell, Table } from '../src/table';
-import type { Config, Grid as GridDocument, Overview, Timeline } from '../src/types';
+import { scaleFor } from '../src/timeline';
+import type { Config, Grid as GridDocument, Overview, Timeline, Use } from '../src/types';
+import type { UseRead } from '../src/useUse';
 import type { Selection } from '../src/view';
 import apiGridOutOfDateJson from './fixtures/api-grid-out-of-date.json';
 import apiGridJson from './fixtures/api-grid.json';
@@ -28,6 +31,7 @@ import configJson from './fixtures/config-full.json';
 import gridJson from './fixtures/grid-full.json';
 import overviewJson from './fixtures/overview-full.json';
 import timelineJson from './fixtures/timeline-full.json';
+import useJson from './fixtures/use-full.json';
 
 const grid = gridJson as unknown as GridDocument;
 const overview = overviewJson as unknown as Overview;
@@ -332,6 +336,74 @@ test('the time bar says its scale, and marks each scale in its own way', () => {
   assert.equal((hours.match(/class="time-tick is-near-an-end"/g) || []).length, 2, hours);
 });
 
+test('the graphs of use draw what was used at the moment shown', () => {
+  const use = useJson as unknown as Use;
+  // The hour the example covers, as a window in the past.
+  const endMs = Date.parse('2026-12-10T09:30:00Z');
+  const scale = scaleFor('linear', 1, endMs, { now: false, whole: false });
+  const subject = { environment: 'run-shop-test', kind: 'StatefulSet', name: 'shop-search', pod: null };
+  const draw = (at: string, read: UseRead) =>
+    renderToStaticMarkup(
+      <Metrics
+        subject={subject}
+        environmentLabel="Test"
+        read={read}
+        scale={scale}
+        latestMs={endMs}
+        hoursAgo={(endMs - Date.parse('2026-12-10T' + at + 'Z')) / 3600000}
+        onHours={nothing}
+        onWindow={nothing}
+        onClose={nothing}
+      >
+        <p>the detail</p>
+      </Metrics>,
+    );
+
+  // 08:52, in the burst: one pod, asking for 500 millicores and using 910.
+  const burst = draw('08:52:00', { use, state: 'read' });
+  assert.ok(burst.indexOf('shop-search') >= 0 && burst.indexOf('StatefulSet') >= 0 && burst.indexOf('>Test<') >= 0, burst);
+  assert.ok(/<button[^>]*aria-label="Close metrics"/.test(burst));
+  ['CPU', 'Memory', 'Storage', 'Volumes'].forEach((name) => assert.ok(burst.indexOf('<b class="ug-name">' + name + '</b>') >= 0, name));
+  assert.ok(burst.indexOf('<b class="ug-now">910m</b>') >= 0, burst);
+  assert.ok(burst.indexOf('average 540m') >= 0);
+  assert.ok(burst.indexOf('most in view 910m') >= 0, 'the burst is the most that was used in the hour');
+  assert.ok(burst.indexOf('request 500m') >= 0);
+  assert.ok(burst.indexOf('limit none') >= 0);
+  assert.ok(burst.indexOf('<b class="ug-now">773Mi</b>') >= 0, 'memory at the same moment');
+  assert.ok(burst.indexOf('limit 1Gi') >= 0);
+  assert.ok(burst.indexOf('size 10Gi') >= 0, 'the one pod left has the one volume');
+  // A line for each run of readings: CPU and memory two each, and disk and
+  // its volumes three each, with the span more that nothing was read in.
+  assert.equal((burst.match(/class="ug-line ug-line-use"/g) || []).length, 10);
+  assert.equal((burst.match(/class="ug-plot can-mark"/g) || []).length, 4);
+  assert.ok(burst.indexOf('the detail') >= 0);
+
+  // 09:10, when nothing could be read: every graph says so.
+  const gap = draw('09:10:00', { use, state: 'read' });
+  assert.equal((gap.match(/class="ug-none">no reading</g) || []).length, 4);
+  assert.ok(gap.indexOf('request 500m') >= 0, 'what was asked for is still known');
+
+  // Before anything is read, and where nothing can be.
+  assert.ok(draw('09:10:00', { use: null, state: 'reading' }).indexOf('Reading...') >= 0);
+  assert.ok(draw('09:10:00', { use: null, state: 'none' }).indexOf('has no use over time to give') >= 0);
+  assert.ok(draw('09:10:00', { use: null, state: 'failed' }).indexOf('could not be read') >= 0);
+  // A read that failed with something already drawn leaves it, and says so.
+  const stale = draw('08:52:00', { use, state: 'failed' });
+  assert.ok(stale.indexOf('ug-now') >= 0 && stale.indexOf('this is what was last read') >= 0);
+
+  // The way back to the whole of history is here too, when there is a
+  // window to go back from.
+  assert.equal(burst.indexOf('zoom-out'), -1);
+  const zoomed = renderToStaticMarkup(
+    <Metrics subject={subject} environmentLabel="Test" read={{ use, state: 'read' }} scale={scale} latestMs={endMs} hoursAgo={0} onHours={nothing} windowed onWhole={nothing} onClose={nothing} />,
+  );
+  assert.ok(/<button[^>]*class="zoom-out"[^>]*>Zoom out<\/button><button[^>]*aria-label="Close metrics"/.test(zoomed), 'beside the close button');
+
+  // A pod with no volume claims has the one graph of disk.
+  const without: Use = { ...use, samples: use.samples.map(({ volume, ...rest }) => rest), bounds: use.bounds.map(({ volume, ...rest }) => rest) };
+  assert.equal(draw('08:52:00', { use: without, state: 'read' }).indexOf('Volumes'), -1);
+});
+
 test('a time bar over a window says so, and how to get back', () => {
   const timeline = timelineJson as unknown as Timeline;
   // Two hours that ended at 09:00 on the 10th, looked at a day later, with
@@ -431,6 +503,17 @@ test('what the api really answers is drawn', () => {
   );
   assert.ok(detail.indexOf('Pods ready') >= 0);
   assert.equal(detail.indexOf('Nothing to show here'), -1);
+  // The graphs of use are offered only where it is said there are some.
+  assert.equal(detail.indexOf('Metrics'), -1);
+  const offering = renderToStaticMarkup(
+    <Detail
+      table={real}
+      selection={{ level: 'workload', unit: 'shop-product', workload: 'shop-product/Deployment/shop-web', environment: 'run-shop-test', pod: null }}
+      onSelect={nothing}
+      onMetrics={nothing}
+    />,
+  );
+  assert.ok(/<button[^>]*>Metrics<\/button>/.test(offering), offering);
 
   const stale = buildTable(apiGridOutOfDateJson as unknown as GridDocument, (apiOverviewJson as unknown as Overview).statuses);
   assert.equal(stale.groups.length, 0, 'an environment that is out of date adds no rows');

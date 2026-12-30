@@ -14,11 +14,12 @@
 // The bar's scale is linear unless the reader chooses logarithmic. The
 // slider, its marks and the graph over it are all on the one scale.
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { timeSaid } from '../format';
-import { hoursAtValue, scaleFor, valueAtHours } from '../timeline';
+import { hoursAtValue, valueAtHours } from '../timeline';
 import type { ScaleKind } from '../timeline';
 import type { Timeline } from '../types';
+import { useBarScale } from '../useBarScale';
 import { Segmented } from './Chrome';
 import type { Option } from './Chrome';
 import { TimeGraph } from './TimeGraph';
@@ -85,19 +86,7 @@ export function TimeBar(props: TimeBarProps) {
   const kind: ScaleKind = props.scale || 'linear';
   const windowed = !!props.windowed;
   const endMs = props.latestMs === undefined ? Date.now() : props.latestMs;
-  const endsNow = props.nowMs === undefined || props.nowMs - endMs < 1000;
-  // The whole of history: the scale only changes when history grows by a
-  // quarter of an hour, not with every moment that goes by, and its dates
-  // are placed afresh each minute, as now moves on. A window is exactly
-  // the stretch it is, to the moment.
-  const quarterHours = Math.round(props.spanHours * 4);
-  const minute = kind === 'linear' ? Math.floor(endMs / 60000) : 0;
-  const spanHours = windowed ? props.spanHours : quarterHours / 4;
-  const scaleEndMs = windowed ? endMs : minute * 60000;
-  const scale = useMemo(
-    () => scaleFor(kind, spanHours, scaleEndMs, { now: endsNow, whole: !windowed }),
-    [kind, spanHours, scaleEndMs, endsNow, windowed],
-  );
+  const { scale, endsNow } = useBarScale(kind, props.spanHours, endMs, props.nowMs, windowed);
   const max = scale.max;
   const value = valueAtHours(scale, hoursAgo);
 

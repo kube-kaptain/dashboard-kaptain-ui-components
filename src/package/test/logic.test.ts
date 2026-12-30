@@ -32,15 +32,18 @@ import {
   windowOf,
   zoomTo,
 } from '../src/timeline';
-import type { Grid, HistoryDocument, Overview, Timeline } from '../src/types';
+import type { Grid, HistoryDocument, Overview, Timeline, Use } from '../src/types';
 import { failureHint, failureSaid, spanFor } from '../src/useDashboardData';
+import { boundAt, boundsOf, hasAny, levelPath, linePath, mostOf, readingAt, runsOf, subjectKey, subjectOf } from '../src/usegraph';
 import { daysOver, readHistory } from '../src/useTimeline';
+import { againAfter } from '../src/useUse';
 import { viewFromQuery, viewOfZoom, viewToQuery, zoomOfView, DEFAULT_VIEW } from '../src/view';
 import { toYaml } from '../src/yaml';
 import gridJson from './fixtures/grid-full.json';
 import historyJson from './fixtures/history-full.json';
 import overviewJson from './fixtures/overview-full.json';
 import timelineJson from './fixtures/timeline-full.json';
+import useJson from './fixtures/use-full.json';
 
 const grid = gridJson as unknown as Grid;
 const overview = overviewJson as unknown as Overview;
@@ -585,6 +588,92 @@ test('how far history goes comes from an overview of now, or is asked for by its
   const older: Fetch = () => Promise.resolve({ ok: false, status: 404, type: 'basic', text: () => Promise.resolve('') } as unknown as Response);
   assert.equal(await spanFor(createClient('', older), past), null);
   assert.equal(await spanFor({ ...client, history: undefined }, past), null);
+});
+
+test('use over time becomes lines that break where nothing was read, and steps for what was asked', () => {
+  const use = useJson as unknown as Use;
+  const at = (time: string) => Date.parse('2026-12-10T' + time + 'Z');
+
+  // CPU was read from 08:30 to 08:55 and again from 09:20: two runs, with
+  // nothing drawn across the gap.
+  const cpu = runsOf(use, 'cpu');
+  assert.deepEqual(cpu.map((run) => run.length), [6, 3]);
+  assert.deepEqual(cpu[1][0], { ms: at('09:20:00'), average: 318, highest: 336 });
+  // Disk has one span more with nothing: the line breaks either side of it.
+  assert.deepEqual(runsOf(use, 'disk').map((run) => run.length), [6, 1, 1]);
+
+  // The reading that held at a moment, and none in a gap.
+  assert.deepEqual(readingAt(cpu, at('08:52:00'), use.periodSeconds), { ms: at('08:50:00'), average: 540, highest: 910 });
+  assert.equal(readingAt(cpu, at('09:10:00'), use.periodSeconds), null);
+  assert.equal(readingAt(cpu, at('08:00:00'), use.periodSeconds), null, 'long before any reading');
+  // At the very start of a stretch the first reading is as near as any.
+  assert.deepEqual(readingAt(cpu, at('08:27:00'), use.periodSeconds), cpu[0][0]);
+
+  // Requests and limits step when the workload scales from two pods to one.
+  const asked = boundsOf(use, 'cpu');
+  assert.deepEqual(asked, [
+    { ms: at('08:30:00'), request: 1000, limit: null },
+    { ms: at('08:40:00'), request: 500, limit: null },
+  ]);
+  assert.deepEqual(boundAt(asked, at('08:35:00')), asked[0]);
+  assert.deepEqual(boundAt(asked, at('09:00:00')), asked[1]);
+  assert.equal(boundAt(asked, at('08:00:00')), null);
+  assert.deepEqual(boundsOf(use, 'memory')[1], { ms: at('08:40:00'), request: 1073741824, limit: 1073741824 });
+  // A volume has a size, which stands where a limit would. Ephemeral
+  // storage here has neither a request nor a limit.
+  assert.deepEqual(boundsOf(use, 'volume')[0], { ms: at('08:30:00'), request: null, limit: 21474836480 });
+  assert.deepEqual(boundsOf(use, 'disk')[0], { ms: at('08:30:00'), request: null, limit: null });
+  assert.ok(hasAny(use, 'disk') && hasAny(use, 'volume'));
+  assert.ok(!hasAny({ ...use, samples: [], bounds: [{ at: use.from, pods: 1 }] }, 'cpu'));
+  // A bound with no pods is the workload not being there: nothing holds.
+  assert.deepEqual(boundsOf({ ...use, bounds: [{ at: use.from, pods: 0, cpu: { request: 5 } }] }, 'cpu'), [{ ms: at('08:30:00'), request: null, limit: null }]);
+
+  // The graph is as tall as the most there is to fit in the stretch drawn:
+  // the request of two pods, over the highest reading.
+  assert.equal(mostOf(cpu, asked, at('08:30:00'), at('09:30:20')), 1000);
+  // Looked at from 08:45, there is one pod's request and the burst over it.
+  assert.equal(mostOf(cpu, asked, at('08:45:00'), at('09:30:20')), 910);
+  assert.equal(mostOf([], [], 0, 1), 0);
+
+  assert.equal(linePath([0, 10], [5, 6.004]), 'M0 5L10 6');
+  assert.equal(linePath([3], [4]), 'M3 4h0.01', 'one reading by itself still shows');
+  assert.equal(linePath([], []), '');
+  // Flat, then straight up or down, and nothing where there is no figure.
+  assert.equal(levelPath([0, 400], [10, 20], 1000), 'M0 10H400V20H1000');
+  assert.equal(levelPath([0, 400], [null, 20], 1000), 'M400 20H1000');
+  assert.equal(levelPath([0, 300, 600], [10, null, 30], 1000), 'M0 10H300M600 30H1000');
+  assert.equal(levelPath([0], [null], 1000), '');
+
+  // What is picked is what is graphed: a workload, or one pod of it. Not a product.
+  const row = buildTable(grid, overview.statuses).groups[0].workloads[0];
+  const picked = { level: 'workload' as const, unit: row.unitId, workload: row.id, environment: 'run-shop-test', pod: null };
+  assert.deepEqual(subjectOf(picked, row), { environment: 'run-shop-test', kind: row.kind, name: row.name, pod: null });
+  assert.equal(subjectOf({ ...picked, pod: 'web-0' }, row)!.pod, 'web-0');
+  assert.equal(subjectOf({ ...picked, level: 'product', workload: null }, undefined), null);
+  assert.equal(subjectOf(null, row), null);
+  assert.notEqual(subjectKey(subjectOf(picked, row)!), subjectKey(subjectOf({ ...picked, pod: 'web-0' }, row)!));
+
+  // A stretch that ends at now is read again once a span's worth of time
+  // has gone by: each minute for an hour, and no oftener than hourly for weeks.
+  assert.equal(againAfter(3600000), 60000);
+  assert.equal(againAfter(2 * 86400000), 900000);
+  assert.equal(againAfter(42 * 86400000), 3600000);
+});
+
+test('use is asked for of a pod or a workload, over a window', async () => {
+  const asked: string[] = [];
+  const answering: Fetch = (input) => {
+    asked.push(input);
+    return Promise.resolve({ ok: true, status: 200, type: 'basic', json: () => Promise.resolve(useJson) } as unknown as Response);
+  };
+  const client = createClient('', answering);
+  await client.podUse!('run-shop-test', 'shop-web-0', { from: '2026-12-10T08:30:00Z', to: '2026-12-10T09:30:00Z' });
+  // The rule the rows are scored under is nothing to what was used.
+  await client.workloadUse!('run-shop-test', 'StatefulSet', 'shop-search', { from: '2026-12-10T08:30:00Z', strategy: 'default' });
+  assert.deepEqual(asked, [
+    '/api/v1/environments/run-shop-test/pods/shop-web-0/use?from=2026-12-10T08%3A30%3A00Z&to=2026-12-10T09%3A30%3A00Z',
+    '/api/v1/environments/run-shop-test/workloads/StatefulSet/shop-search/use?from=2026-12-10T08%3A30%3A00Z',
+  ]);
 });
 
 test('a timeline is asked for over a window, under a rule', async () => {

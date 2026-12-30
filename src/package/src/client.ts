@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
 //
-// The dashboard api, as far as a UI uses it: five documents, all read.
+// The dashboard api, as far as a UI uses it: six documents, all read.
 
-import type { Config, Grid, HistoryDocument, Overview, Timeline } from './types';
+import type { Config, Grid, HistoryDocument, Overview, Timeline, Use } from './types';
 
 export interface Moment {
   // The moment to show, as an RFC 3339 time. Left out, it is now.
@@ -34,6 +34,11 @@ export interface DashboardClient {
   // graph over the time bar is then not drawn.
   pipelineTimeline?(pipeline: string, window: TimeWindow, signal?: AbortSignal): Promise<Timeline>;
   environmentTimeline?(environment: string, window: TimeWindow, signal?: AbortSignal): Promise<Timeline>;
+  // What one pod, or one workload, of an environment used over a window. A
+  // window's rule is nothing to these. A host's own client may leave them
+  // out, and the graphs of use then say there is nothing to draw.
+  podUse?(environment: string, pod: string, window: TimeWindow, signal?: AbortSignal): Promise<Use>;
+  workloadUse?(environment: string, kind: string, name: string, window: TimeWindow, signal?: AbortSignal): Promise<Use>;
 }
 
 export type Fetch = (
@@ -135,5 +140,12 @@ export function createClient(baseUrl: string = '', fetchImpl?: Fetch): Dashboard
       get<Timeline>('/pipelines/' + encodeURIComponent(pipeline) + '/timeline' + windowQuery(window), signal),
     environmentTimeline: (environment, window, signal) =>
       get<Timeline>('/environments/' + encodeURIComponent(environment) + '/timeline' + windowQuery(window), signal),
+    podUse: (environment, pod, window, signal) =>
+      get<Use>('/environments/' + encodeURIComponent(environment) + '/pods/' + encodeURIComponent(pod) + '/use' + windowQuery({ from: window.from, to: window.to }), signal),
+    workloadUse: (environment, kind, name, window, signal) =>
+      get<Use>(
+        '/environments/' + encodeURIComponent(environment) + '/workloads/' + encodeURIComponent(kind) + '/' + encodeURIComponent(name) + '/use' + windowQuery({ from: window.from, to: window.to }),
+        signal,
+      ),
   };
 }

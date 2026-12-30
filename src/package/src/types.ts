@@ -259,6 +259,59 @@ export interface Timeline {
   deploys: TimelineDeploy[];
 }
 
+// --- Use ---------------------------------------------------------------------
+
+// What was read over one span: the average of the readings in it, and the
+// highest of them.
+export interface Used {
+  average: number;
+  highest: number;
+}
+
+export interface UseSample {
+  // When the span began.
+  at: string;
+  // For a workload, how many pods the figures are summed over.
+  pods?: number;
+  // In millicores.
+  cpu?: Used;
+  // The rest in bytes.
+  memory?: Used;
+  // Ephemeral storage.
+  disk?: Used;
+  // The volumes of the volume claims.
+  volume?: Used;
+}
+
+export interface RequestAndLimit {
+  request?: number;
+  limit?: number;
+}
+
+// The requests and limits from one moment until the next bound's.
+export interface UseBound {
+  at: string;
+  // None means the pod or the workload was not there from this moment.
+  pods: number;
+  cpu?: RequestAndLimit;
+  memory?: RequestAndLimit;
+  disk?: RequestAndLimit;
+  volume?: { size: number };
+}
+
+export interface Use {
+  apiVersion: string;
+  from: string;
+  to: string;
+  environment: string;
+  subject: { kind: 'pod' | 'workload'; name: string; workloadKind?: WorkloadKind };
+  // The span of time each sample stands for. Samples further apart than
+  // this have nothing read between them.
+  periodSeconds: number;
+  samples: UseSample[];
+  bounds: UseBound[];
+}
+
 // The api's config, as it serves it back. Only shown, never interpreted, so
 // its shape is left open.
 export type Config = Record<string, unknown>;

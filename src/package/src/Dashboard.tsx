@@ -13,18 +13,23 @@ import type { DashboardClient, Fetch } from './client';
 import { Foot, Masthead, SignedOut, Tabs, Toolbar } from './components/Chrome';
 import { Detail } from './components/Detail';
 import { Grid } from './components/Grid';
+import { Metrics } from './components/Metrics';
 import { ConfigSheet, HelpSheet } from './components/Sheets';
 import type { ConfigFormat } from './components/Sheets';
 import { TimeBar } from './components/TimeBar';
 import defaultLogo from './kaptain-logo.png';
 import { columnWidths, visibleRows } from './rows';
 import type { Mode } from './rows';
-import { buildTable } from './table';
+import { buildTable, findGroup, findWorkloadRow } from './table';
 import { glidingAt, heldAt, momentIn, pausedAt, windowOf, zoomTo } from './timeline';
 import type { ScaleKind, Zoom } from './timeline';
 import type { Config } from './types';
+import { useBarScale } from './useBarScale';
 import { useDashboardData } from './useDashboardData';
+import { subjectOf } from './usegraph';
+import type { UseSubject } from './usegraph';
 import { useTimeline } from './useTimeline';
+import { useUse } from './useUse';
 import { DEFAULT_VIEW, viewOfZoom, zoomOfView } from './view';
 import type { Selection, ThemeChoice, View } from './view';
 
@@ -151,6 +156,11 @@ export function Dashboard(props: DashboardProps) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
+  // The pod or workload whose use over time is being graphed, in place of
+  // the page. Null when it is not. It is what was picked when the graphs
+  // were asked for, and stays that however the moment shown is moved: the
+  // grid of another moment may not have it at all.
+  const [metrics, setMetrics] = useState<UseSubject | null>(null);
   const [config, setConfig] = useState<{ config: Config | null; error: string | null }>({ config: null, error: null });
   const [resizing, setResizing] = useState(false);
   const [available, setAvailable] = useState(1200);
@@ -284,11 +294,12 @@ export function Dashboard(props: DashboardProps) {
       if (event.key !== 'Escape') return;
       if (showConfig) setShowConfig(false);
       else if (showHelp) setShowHelp(false);
+      else if (metrics) setMetrics(null);
       else if (selection) setSelection(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [showConfig, showHelp, selection]);
+  }, [showConfig, showHelp, metrics, selection]);
 
   useEffect(() => {
     if (!showConfig) return undefined;
@@ -341,6 +352,32 @@ export function Dashboard(props: DashboardProps) {
   const { startMs, endMs } = windowOf(zoom, earliestMs, latestMs);
   const spanHours = Math.max(0, (endMs - startMs) / 3600000);
   const hoursAgo = Math.max(0, Math.min(spanHours, (endMs - (moment === null ? latestMs : moment)) / 3600000));
+
+  // What use over time can be graphed of what is picked: a workload, or one
+  // of its pods.
+  const subject = useMemo(() => {
+    if (!table || !selection) return null;
+    const group = findGroup(table, selection.unit);
+    return subjectOf(selection, group && selection.workload ? findWorkloadRow(group, selection.workload) : undefined);
+  }, [table, selection]);
+  // The graphs follow the pick: another pick while they are open is graphed
+  // in its place, and with nothing picked they close.
+  const pickedSubject = useRef(subject);
+  pickedSubject.current = subject;
+  useEffect(() => {
+    setMetrics((open) => (open === null ? null : picked ? pickedSubject.current : null));
+  }, [picked]);
+  // The scale everything along the time bar is laid out on, the graphs of
+  // use included.
+  const bar = useBarScale(view.scale, spanHours, endMs, latestMs, zoom !== null);
+  const use = useUse(client, {
+    subject: metrics,
+    startMs,
+    endMs,
+    endsNow: bar.endsNow,
+    stretch: zoom === null ? 'whole' : zoom.endMs === null ? 'span:' + zoom.spanMs : view.from + '|' + view.to,
+    nowMs: latestMs,
+  });
 
   // The tab over the whole of history, for the graph over the time bar.
   const timeline = useTimeline(client, {
@@ -453,7 +490,7 @@ export function Dashboard(props: DashboardProps) {
   }
 
   return (
-    <div className={'dk-root' + (resizing ? ' is-resizing' : '')} data-theme={theme}>
+    <div className={'dk-root' + (resizing ? ' is-resizing' : '') + (metrics ? ' is-metrics' : '')} data-theme={theme}>
       <div className="dk-wide">
         <div className="dk-app" ref={appRef}>
           <Masthead
@@ -513,7 +550,9 @@ export function Dashboard(props: DashboardProps) {
                     <p className="loading">{overview.pipelines.length === 0 && overview.environments.length === 0 ? 'No environments are configured.' : 'Loading...'}</p>
                   )}
                 </div>
-                {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
+                {table && selection ? (
+                  <Detail table={table} selection={selection} onSelect={setSelection} onMetrics={subject ? () => setMetrics(subject) : undefined} />
+                ) : null}
               </main>
               {/* The key gives its room to the detail while one is open. */}
               {table && selection ? null : <Foot table={table} />}
@@ -536,6 +575,24 @@ export function Dashboard(props: DashboardProps) {
           ) : null}
         </div>
       </div>
+
+      {metrics ? (
+        <Metrics
+          subject={metrics}
+          environmentLabel={environmentNames[metrics.environment] || metrics.environment}
+          read={use}
+          scale={bar.scale}
+          latestMs={endMs}
+          hoursAgo={hoursAgo}
+          onHours={holdHours}
+          onWindow={zoomHours}
+          windowed={zoom !== null}
+          onWhole={() => setZoom(null)}
+          onClose={() => setMetrics(null)}
+        >
+          {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
+        </Metrics>
+      ) : null}
 
       {overview ? (
         <TimeBar

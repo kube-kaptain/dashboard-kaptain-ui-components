@@ -15,6 +15,9 @@ export interface DetailProps {
   table: Table;
   selection: Selection;
   onSelect: (selection: Selection | null) => void;
+  // The reader asked for the graphs of what this used over time. Given only
+  // where there are such graphs to show: for a workload or a pod.
+  onMetrics?: () => void;
 }
 
 function count(amount: number, one: string, many: string): string {
@@ -212,7 +215,7 @@ function Meters(props: { summary: Summary; note: string; column: Column; at: Dat
       {props.column.useFrom && someUse ? <NotFromThisMoment readAt={props.column.useFrom} at={props.at} /> : null}
       <Meter name="CPU" resource={cpu} format={formatCpu} />
       <Meter name="Memory" resource={memory} format={formatSize} />
-      <Meter name="Disk" resource={disk} format={formatSize} extra={volumeSaid(disk)} />
+      <Meter name="Storage" resource={disk} format={formatSize} extra={volumeSaid(disk)} />
     </>
   );
 }
@@ -495,6 +498,14 @@ export function Detail(props: DetailProps) {
           )}
           {selection.pod ? separator : null}
           {selection.pod ? <span className="crumb is-here">{selection.pod}</span> : null}
+          {/* Beside what it is of, at the start of the line: the page is
+              wider than a narrow screen, and the line's far end is a
+              scroll sideways away there. */}
+          {props.onMetrics ? (
+            <button type="button" className="btn btn-quiet detail-metrics" title="CPU, memory and storage use over time" onClick={props.onMetrics}>
+              Metrics
+            </button>
+          ) : null}
         </div>
         <button type="button" className="x" aria-label="Close detail" onClick={() => onSelect(null)}>
           ✕
