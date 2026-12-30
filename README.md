@@ -83,6 +83,7 @@ src/
       style.css
     test/                # Run with node's own test runner
       fixtures/          # The spec's full examples, and real answers from the api
+  integration/           # Checks in a real browser, run by hand: see its README
   docker/Dockerfile
 .github/bin/
   test-docker-image.bash # Hook: the image holds the package, and only it
