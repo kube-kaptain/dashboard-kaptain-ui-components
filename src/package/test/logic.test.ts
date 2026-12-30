@@ -14,16 +14,19 @@ import { cellParts, columnWidths, podSaid, podText, restartSaid, rowText, visibl
 import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
 import type { DataCell } from '../src/table';
-import { glidingAt, heldAt, hoursAtValue, marksFor, pausedAt, sliderMax, valueAtHours } from '../src/timeline';
-import type { Grid, Overview } from '../src/types';
+import { deployInShort, deploySaid, heightsOf, indexAt, joinTimelines, nearestPlace, scoreLevel, seriesOf, stepPath } from '../src/timegraph';
+import { glidingAt, heldAt, hoursAtPlace, hoursAtValue, marksFor, pausedAt, placeAtHours, sliderMax, valueAtHours } from '../src/timeline';
+import type { Grid, Overview, Timeline } from '../src/types';
 import { failureHint, failureSaid } from '../src/useDashboardData';
 import { viewFromQuery, viewToQuery, DEFAULT_VIEW } from '../src/view';
 import { toYaml } from '../src/yaml';
 import gridJson from './fixtures/grid-full.json';
 import overviewJson from './fixtures/overview-full.json';
+import timelineJson from './fixtures/timeline-full.json';
 
 const grid = gridJson as unknown as Grid;
 const overview = overviewJson as unknown as Overview;
+const timeline = timelineJson as unknown as Timeline;
 
 function copy<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -261,6 +264,88 @@ test('the time bar maps places to moments and back', () => {
     const back = hoursAtValue(marks, valueAtHours(marks, hours));
     assert.ok(Math.abs(back - hours) <= Math.max(0.1, hours * 0.05), hours + ' came back as ' + back);
   });
+  // The same scale as a part of the bar's length, for what is drawn over it:
+  // now at its right-hand end, the far end at its left, each mark evenly
+  // spaced, and a moment in between where the slider would put it.
+  assert.equal(placeAtHours(marks, 0), 1);
+  assert.equal(placeAtHours(marks, 504), 0);
+  assert.equal(placeAtHours(marks, 9999), 0, 'before history starts is the far end');
+  marks.forEach((mark, index) => assert.ok(Math.abs(placeAtHours(marks, mark.hoursAgo) - (1 - index / (marks.length - 1))) < 1e-9));
+  [0.5, 3.5, 24, 100, 400].forEach((hours) => {
+    assert.ok(Math.abs(placeAtHours(marks, hours) * max - valueAtHours(marks, hours)) <= 0.5, 'the slider is at the same place, to its nearest unit');
+    assert.ok(Math.abs(hoursAtPlace(marks, placeAtHours(marks, hours)) - hours) < 1e-6);
+  });
+});
+
+test('a timeline becomes lines of steps, and answers join into one', () => {
+  const series = seriesOf(timeline);
+  assert.deepEqual(series.pods, [9, 10, 7, 10, 10, 11]);
+  assert.deepEqual(series.score, [40, 10040, 10000, 10040, 12040, 12040]);
+  assert.deepEqual(series.reporting, [3, 3, 2, 3, 3, 3]);
+
+  // The point that holds at a moment is the last at or before it.
+  const at = (text: string) => indexAt(series.times, Date.parse(text));
+  assert.equal(at('2026-12-10T05:00:00Z'), 0, 'before them all is the first');
+  assert.equal(at('2026-12-10T07:42:01Z'), 0);
+  assert.equal(at('2026-12-10T07:42:02Z'), 1);
+  assert.equal(at('2026-12-10T08:20:00Z'), 2);
+  assert.equal(at('2026-12-11T00:00:00Z'), 5);
+
+  // The least value is at the bottom of its strip and the most at the top.
+  assert.deepEqual(heightsOf([7, 11, 9], 2, 22), [22, 2, 12]);
+  assert.deepEqual(heightsOf([4, 4], 2, 22), [12, 12], 'one value throughout runs along the middle');
+  // A score is drawn by its order of magnitude: each band a level.
+  assert.equal(scoreLevel(0), 0);
+  assert.ok(Math.abs(scoreLevel(10000) - scoreLevel(1000) - 1) < 0.001);
+  assert.equal(stepPath([0, 250.126, 600], [10, 4, 8], 1000), 'M0 10H250.13V4H600V8H1000');
+
+  // An answer that stops short, and the one that carries on from it. The
+  // second opens with how things stood where the first stopped, which is
+  // no step, and both hold the deploy that was under way between them.
+  const first: Timeline = {
+    ...timeline,
+    to: '2026-12-10T08:00:00Z',
+    next: '2026-12-10T08:00:00Z',
+    points: timeline.points.slice(0, 2),
+    deploys: [{ ...timeline.deploys[0], state: 'deploying' }],
+  };
+  const second: Timeline = {
+    ...timeline,
+    from: '2026-12-10T08:00:00Z',
+    points: [{ ...timeline.points[1], at: '2026-12-10T08:00:00Z' }].concat(timeline.points.slice(2)),
+  };
+  const joined = joinTimelines(first, second);
+  assert.equal(joined.from, timeline.from);
+  assert.equal(joined.to, timeline.to);
+  assert.equal(joined.next, undefined);
+  assert.deepEqual(joined.points, timeline.points);
+  assert.deepEqual(joined.deploys, timeline.deploys, 'a deploy in both is said once, as the later answer has it');
+
+  assert.equal(deploySaid(timeline.deploys[0], 'Dev'), 'Dev deploy 1.8.0 to 1.8.1');
+  assert.equal(deploySaid({ environment: 'run-shop-test', at: timeline.from, state: 'failed', version: { to: '2.0.0' } }, 'Test'), 'Test deploy to 2.0.0, failed');
+  assert.equal(deploySaid({ environment: 'run-shop-test', at: timeline.from }, 'Test'), 'Test deploy');
+  // In short, only the version deployed to: a name can be long.
+  assert.equal(deployInShort(timeline.deploys[0], 'Dev'), 'Dev 1.8.1');
+  assert.equal(deployInShort({ environment: 'run-shop-test', at: timeline.from, state: 'failed', version: { to: '2.0.0' } }, 'Test'), 'Test 2.0.0, failed');
+  assert.equal(deployInShort({ environment: 'run-shop-test', at: timeline.from, version: { from: '1.9.0' } }, 'Test'), 'Test deploy');
+
+  assert.equal(nearestPlace([0.1, 0.5, 0.52], 0.51, 0.02), 1);
+  assert.equal(nearestPlace([0.1, 0.5], 0.3, 0.02), null);
+});
+
+test('a timeline is asked for over a window, under a rule', async () => {
+  const asked: string[] = [];
+  const answering: Fetch = (input) => {
+    asked.push(input);
+    return Promise.resolve({ ok: true, status: 200, type: 'basic', json: () => Promise.resolve(timeline) } as unknown as Response);
+  };
+  const client = createClient('/proxy', answering);
+  await client.pipelineTimeline!('shop', { from: '2026-12-10T06:00:00Z' });
+  await client.environmentTimeline!('run-shop-dev', { from: '2026-12-10T06:00:00Z', to: '2026-12-10T09:00:00Z', strategy: 'default' });
+  assert.deepEqual(asked, [
+    '/proxy/api/v1/pipelines/shop/timeline?from=2026-12-10T06%3A00%3A00Z',
+    '/proxy/api/v1/environments/run-shop-dev/timeline?from=2026-12-10T06%3A00%3A00Z&to=2026-12-10T09%3A00%3A00Z&strategy=default',
+  ]);
 });
 
 test('the view follows now or holds a moment, and never neither', () => {

@@ -795,6 +795,65 @@
   .dk-time-label { display: inline-block; width: 19ch; font-family: var(--mono); font-size: 13px; color: var(--ink-2); white-space: nowrap; }
   .dk-time-label.is-past { color: var(--accent); font-weight: 500; }
 
+  /* The graph over the slider. With it there the rail is the tallest thing
+     in the bar, and what is beside it sits level with the slider, not
+     half way up the graph. */
+  .timebar.has-graph .timebar-in { align-items: flex-end; }
+  .timebar.has-graph .track-btn { margin-bottom: 2px; }
+  .timebar.has-graph .time-now { margin-bottom: 9px; }
+
+  .timegraph { margin-bottom: 3px; }
+  .tg-said {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 8px 4px;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .tg-key { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+  .tg-key i { width: 10px; height: 2px; border-radius: 1px; }
+  .tg-key b { font-weight: 500; color: var(--ink); }
+  .tg-pods i { background: var(--accent); }
+  .tg-score i { background: var(--st-broken); }
+  .tg-quiet { flex: none; color: var(--ink-2); }
+  .tg-deploy { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+
+  /* As wide as the slider's thumb travels: half a thumb in from each end. */
+  .tg-plot { position: relative; height: 54px; margin: 0 8px; cursor: pointer; }
+  .tg-lines { display: block; width: 100%; height: 100%; }
+  .tg-strip { fill: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .tg-quiet-span { fill: color-mix(in srgb, var(--st-silent) 28%, transparent); }
+  .tg-rule { stroke: var(--rule); stroke-width: 1; }
+  .tg-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .tg-line-pods { stroke: var(--accent); }
+  .tg-line-score { stroke: var(--st-broken); }
+
+  /* A deploy: a line down both strips with a diamond on top, and room each
+     side of it to be hit. */
+  .tg-mark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 13px;
+    margin-left: -6.5px;
+    padding: 0;
+    background: none;
+    border: 0;
+    --c: var(--rule-strong);
+  }
+  .tg-mark::before { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 1px; background: var(--c); }
+  .tg-mark::after { content: ""; position: absolute; top: -3px; left: 4px; width: 5px; height: 5px; background: var(--c); transform: rotate(45deg); }
+  .tg-mark:hover { --c: var(--ink); }
+  .tg-mark:hover::before { left: 5.5px; width: 2px; }
+  .tg-mark.is-failed { --c: var(--st-broken); }
+
+  .tg-cursor { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+
   /* With no room for all of it on a line, it stacks: the button and the
      moment shown, then the slider across the whole width, then the marks,
      in a few letters each. */
@@ -806,6 +865,8 @@
     .time-tick { padding: 4px 1px; font-size: 11.5px; }
     .tick-long { display: none; }
     .tick-short { display: inline; }
+    .timebar.has-graph .timebar-in { align-items: center; }
+    .timebar.has-graph .track-btn, .timebar.has-graph .time-now { margin-bottom: 0; }
   }
   /* Narrower still, the words before the moment go, and the moment stays. */
   @container timebar (max-width: 379px) {

@@ -9,7 +9,7 @@ export { Dashboard } from './Dashboard';
 export type { DashboardProps } from './Dashboard';
 
 export { ApiError, NetworkError, SignedOutError, createClient } from './client';
-export type { DashboardClient, Fetch, Moment } from './client';
+export type { DashboardClient, Fetch, Moment, TimeWindow } from './client';
 
 export { DEFAULT_VIEW, viewFromQuery, viewToQuery } from './view';
 export type { Selection, ThemeChoice, View } from './view';
@@ -19,9 +19,12 @@ export { Detail } from './components/Detail';
 export { Grid } from './components/Grid';
 export { ConfigSheet, HelpSheet } from './components/Sheets';
 export { TimeBar } from './components/TimeBar';
+export { TimeGraph } from './components/TimeGraph';
 
 export { useDashboardData } from './useDashboardData';
 export type { DashboardData, DashboardQuery } from './useDashboardData';
+export { useTimeline } from './useTimeline';
+export type { TimelineQuery } from './useTimeline';
 
 export { aggregate, buildTable, comparator, legendCounts, severity, stats, statusLabel, worstStatus } from './table';
 export type { Cell, Column, DataCell, Group, Row, Stats, Summary, Table } from './table';

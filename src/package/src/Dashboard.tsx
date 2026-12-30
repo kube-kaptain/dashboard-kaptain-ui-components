@@ -23,6 +23,7 @@ import { buildTable } from './table';
 import { glidingAt, heldAt, pausedAt } from './timeline';
 import type { Config } from './types';
 import { useDashboardData } from './useDashboardData';
+import { useTimeline } from './useTimeline';
 import { DEFAULT_VIEW } from './view';
 import type { Selection, ThemeChoice, View } from './view';
 
@@ -324,6 +325,21 @@ export function Dashboard(props: DashboardProps) {
   const spanHours = Math.max(0, (latestMs - earliestMs) / 3600000);
   const hoursAgo = moment === null ? 0 : Math.max(0, (latestMs - moment) / 3600000);
 
+  // The tab over the whole of history, for the graph over the time bar.
+  const timeline = useTimeline(client, {
+    tab: view.tab,
+    strategy: view.strategy,
+    earliest: overview && overview.history.earliest ? overview.history.earliest : null,
+    latestMs,
+  });
+  const environmentNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    (overview ? overview.environments : []).forEach((environment) => {
+      names[environment.name] = environment.displayName;
+    });
+    return names;
+  }, [overview]);
+
   const theme = props.theme || (themeChoice === 'auto' ? (systemDark ? 'dark' : 'light') : themeChoice);
   const title = props.title === undefined ? 'Kaptain Dashboard' : props.title;
   const logoUrl = props.logoUrl === undefined ? defaultLogo : props.logoUrl;
@@ -451,7 +467,8 @@ export function Dashboard(props: DashboardProps) {
                 </div>
                 {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
               </main>
-              <Foot table={table} />
+              {/* The key gives its room to the detail while one is open. */}
+              {table && selection ? null : <Foot table={table} />}
             </>
           ) : data.error || data.signedOut ? null : (
             <p className="loading">Loading...</p>
@@ -473,7 +490,17 @@ export function Dashboard(props: DashboardProps) {
       </div>
 
       {overview ? (
-        <TimeBar spanHours={spanHours} hoursAgo={hoursAgo} onHours={holdHours} onGlide={glideHours} tracking={tracking} onTracking={track} />
+        <TimeBar
+          spanHours={spanHours}
+          hoursAgo={hoursAgo}
+          onHours={holdHours}
+          onGlide={glideHours}
+          tracking={tracking}
+          onTracking={track}
+          timeline={timeline}
+          latestMs={latestMs}
+          environmentNames={environmentNames}
+        />
       ) : null}
     </div>
   );

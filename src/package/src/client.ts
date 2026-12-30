@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
 //
-// The dashboard api, as far as a UI uses it: three documents, all read.
+// The dashboard api, as far as a UI uses it: four documents, all read.
 
-import type { Config, Grid, Overview } from './types';
+import type { Config, Grid, Overview, Timeline } from './types';
 
 export interface Moment {
   // The moment to show, as an RFC 3339 time. Left out, it is now.
   at?: string | null;
+  // The id of the priority rule. Left out, it is the api's default.
+  strategy?: string | null;
+}
+
+export interface TimeWindow {
+  // The start of the window, as an RFC 3339 time.
+  from: string;
+  // Its end. Left out, it is now.
+  to?: string | null;
   // The id of the priority rule. Left out, it is the api's default.
   strategy?: string | null;
 }
@@ -17,6 +26,10 @@ export interface DashboardClient {
   pipelineGrid(pipeline: string, moment?: Moment, signal?: AbortSignal): Promise<Grid>;
   environmentGrid(environment: string, moment?: Moment, signal?: AbortSignal): Promise<Grid>;
   config(signal?: AbortSignal): Promise<Config>;
+  // A tab over a window. A host's own client may leave these out, and the
+  // graph over the time bar is then not drawn.
+  pipelineTimeline?(pipeline: string, window: TimeWindow, signal?: AbortSignal): Promise<Timeline>;
+  environmentTimeline?(environment: string, window: TimeWindow, signal?: AbortSignal): Promise<Timeline>;
 }
 
 export type Fetch = (
@@ -69,6 +82,13 @@ function query(moment?: Moment): string {
   return parts.length > 0 ? '?' + parts.join('&') : '';
 }
 
+function windowQuery(window: TimeWindow): string {
+  const parts = ['from=' + encodeURIComponent(window.from)];
+  if (window.to) parts.push('to=' + encodeURIComponent(window.to));
+  if (window.strategy) parts.push('strategy=' + encodeURIComponent(window.strategy));
+  return '?' + parts.join('&');
+}
+
 // baseUrl is whatever comes before /api: empty when the api is served from
 // the page's own origin, or the address of a proxy in front of it. fetchImpl
 // is for hosts that add their own credentials to a request.
@@ -106,5 +126,9 @@ export function createClient(baseUrl: string = '', fetchImpl?: Fetch): Dashboard
     environmentGrid: (environment, moment, signal) =>
       get<Grid>('/environments/' + encodeURIComponent(environment) + '/grid' + query(moment), signal),
     config: (signal) => get<Config>('/config', signal),
+    pipelineTimeline: (pipeline, window, signal) =>
+      get<Timeline>('/pipelines/' + encodeURIComponent(pipeline) + '/timeline' + windowQuery(window), signal),
+    environmentTimeline: (environment, window, signal) =>
+      get<Timeline>('/environments/' + encodeURIComponent(environment) + '/timeline' + windowQuery(window), signal),
   };
 }

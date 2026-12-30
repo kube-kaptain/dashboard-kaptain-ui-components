@@ -210,6 +210,40 @@ export interface Grid {
   units: Unit[];
 }
 
+// --- Timeline ----------------------------------------------------------------
+
+// How a tab stood from one moment until the next point's.
+export interface TimelinePoint {
+  at: string;
+  reporting: number;
+  pods: number;
+  priority: { highest: number; sum: number; rows: number };
+  // For each band with anything in it, how many unit cells were in it.
+  bands: Record<string, number>;
+}
+
+export interface TimelineDeploy {
+  environment: string;
+  at: string;
+  state?: 'deploying' | 'stable' | 'failed' | 'interrupted';
+  version?: { from?: string; to?: string };
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+export interface Timeline {
+  apiVersion: string;
+  from: string;
+  to: string;
+  scope: Grid['scope'];
+  strategy: GridStrategy;
+  environments: string[];
+  // Where the answer stops, if short of the window's end.
+  next?: string;
+  points: TimelinePoint[];
+  deploys: TimelineDeploy[];
+}
+
 // The api's config, as it serves it back. Only shown, never interpreted, so
 // its shape is left open.
 export type Config = Record<string, unknown>;

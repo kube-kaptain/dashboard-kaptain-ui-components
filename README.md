@@ -77,7 +77,7 @@ pnpm, in a pinned image, natively, before the image build.
 src/
   package/
     src/                 # The components
-      components/        # Grid, Detail, Chrome, Sheets, TimeBar
+      components/        # Grid, Detail, Chrome, Sheets, TimeBar, TimeGraph
       table.ts           # A grid answer turned into rows and cells
       rows.ts            # Which rows show, in what order, and what cells say
       style.css

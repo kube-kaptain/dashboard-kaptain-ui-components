@@ -71,6 +71,25 @@ export function valueAtHours(marks: Mark[], hours: number): number {
   return 0;
 }
 
+// Where on the bar a moment falls, as a part of its length: 0 at the far
+// end, 1 at now, and anything in between, not rounded to a slider unit. For
+// what is drawn over the bar on the bar's own scale.
+export function placeAtHours(marks: Mark[], hours: number): number {
+  if (marks.length < 2 || hours <= 0) return 1;
+  const last = marks.length - 1;
+  for (let index = 0; index < last; index++) {
+    const near = marks[index].hoursAgo;
+    const far = marks[index + 1].hoursAgo;
+    if (hours <= far) return 1 - (index + (hours - near) / (far - near)) / last;
+  }
+  return 0;
+}
+
+// The other way: how many hours back a place on the bar stands for.
+export function hoursAtPlace(marks: Mark[], place: number): number {
+  return hoursAtValue(marks, Math.max(0, Math.min(1, place)) * sliderMax(marks));
+}
+
 // --- Tracking ----------------------------------------------------------------
 //
 // The view is either at now, following it as it moves on, or holding one

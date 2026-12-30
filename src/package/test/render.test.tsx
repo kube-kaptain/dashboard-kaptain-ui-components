@@ -19,7 +19,7 @@ import { columnWidths, visibleRows } from '../src/rows';
 import type { RowsView } from '../src/rows';
 import { buildTable } from '../src/table';
 import type { DataCell, Table } from '../src/table';
-import type { Config, Grid as GridDocument, Overview } from '../src/types';
+import type { Config, Grid as GridDocument, Overview, Timeline } from '../src/types';
 import type { Selection } from '../src/view';
 import apiGridOutOfDateJson from './fixtures/api-grid-out-of-date.json';
 import apiGridJson from './fixtures/api-grid.json';
@@ -27,6 +27,7 @@ import apiOverviewJson from './fixtures/api-overview.json';
 import configJson from './fixtures/config-full.json';
 import gridJson from './fixtures/grid-full.json';
 import overviewJson from './fixtures/overview-full.json';
+import timelineJson from './fixtures/timeline-full.json';
 
 const grid = gridJson as unknown as GridDocument;
 const overview = overviewJson as unknown as Overview;
@@ -282,6 +283,43 @@ test('the sheets and the time bar draw', () => {
   // Held at the instant it was paused: that is not now, and does not say so.
   const paused = draw(0, false);
   assert.ok(paused.indexOf('<output class="dk-time-label is-past">a moment ago</output>') >= 0, paused);
+  assert.equal(bar.indexOf('timegraph'), -1, 'with no timeline there is no graph');
+});
+
+test('the graph over the time bar draws the tab at the moment shown', () => {
+  const timeline = timelineJson as unknown as Timeline;
+  // The bar ends at the timeline's end, and history goes back a week.
+  const latestMs = Date.parse(timeline.to);
+  const draw = (at: string) =>
+    renderToStaticMarkup(
+      <TimeBar
+        spanHours={200}
+        hoursAgo={(latestMs - Date.parse(at)) / 3600000}
+        onHours={nothing}
+        onGlide={nothing}
+        tracking={false}
+        onTracking={nothing}
+        timeline={timeline}
+        latestMs={latestMs}
+        environmentNames={{ 'run-shop-dev': 'Dev' }}
+      />,
+    );
+  const late = draw('2026-12-10T09:20:00Z');
+  assert.ok(late.indexOf('class="timebar has-graph"') >= 0);
+  assert.ok(late.indexOf('Pods <b>11</b>') >= 0, late);
+  assert.ok(late.indexOf('Score <b>12,040</b>') >= 0);
+  assert.equal(late.indexOf('reporting'), -1, 'every environment reporting needs no saying');
+  assert.equal(late.indexOf('tg-deploy'), -1, 'nowhere near a deploy');
+  assert.equal((late.match(/class="tg-mark"/g) || []).length, 1, 'one mark for the one deploy');
+  assert.ok(late.indexOf('Dev deploy 1.8.0 to 1.8.1. 10th Dec 2026, 06:10 UTC') >= 0, 'a mark says its deploy and when');
+  assert.equal((late.match(/class="tg-quiet-span"/g) || []).length, 1, 'the stretch with prod out of date is shaded');
+  // While prod was out of date, its pods and score were not counted.
+  const quiet = draw('2026-12-10T08:22:00Z');
+  assert.ok(quiet.indexOf('Pods <b>7</b>') >= 0);
+  assert.ok(quiet.indexOf('2 of 3 reporting') >= 0);
+  // At the deploy, the deploy is said.
+  const deploying = draw('2026-12-10T06:10:00Z');
+  assert.ok(deploying.indexOf('<span class="tg-deploy">Dev 1.8.1</span>') >= 0, deploying);
 });
 
 // Not examples: what dashboard-kaptain-api itself answered when it was run

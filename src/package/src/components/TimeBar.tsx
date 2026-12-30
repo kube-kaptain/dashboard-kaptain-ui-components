@@ -12,6 +12,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { timeSaid } from '../format';
 import { STEP, hoursAtValue, marksFor, sliderMax, valueAtHours } from '../timeline';
+import type { Timeline } from '../types';
+import { TimeGraph } from './TimeGraph';
 
 // How long the glide back to now takes, in milliseconds: a second for each
 // week it has to come back over, and never less than a second.
@@ -30,6 +32,13 @@ export interface TimeBarProps {
   onGlide: (hours: number) => void;
   tracking: boolean;
   onTracking: (tracking: boolean) => void;
+  // The tab's pods, score and deploys over history, drawn as a graph over
+  // the slider. Left out or null, there is no graph. It needs the moment at
+  // the bar's right-hand end, in milliseconds, to place anything.
+  timeline?: Timeline | null;
+  latestMs?: number;
+  // What each environment is called, by its full name, for a deploy's words.
+  environmentNames?: Record<string, string>;
 }
 
 export function TimeBar(props: TimeBarProps) {
@@ -84,9 +93,10 @@ export function TimeBar(props: TimeBarProps) {
   const ticks = marks.slice().reverse();
   // A held moment is not now, however lately it was held.
   const said = tracking || hoursAgo >= 1 / 60 ? timeSaid(hoursAgo) : 'a moment ago';
+  const graphed = !disabled && props.timeline && props.latestMs !== undefined ? props.timeline : null;
 
   return (
-    <div className="timebar">
+    <div className={'timebar' + (graphed ? ' has-graph' : '')}>
       <div className="timebar-in">
         <button
           type="button"
@@ -106,6 +116,19 @@ export function TimeBar(props: TimeBarProps) {
           Tracking <b>{tracking ? 'on' : 'off'}</b>
         </button>
         <div className="time-rail">
+          {graphed ? (
+            <TimeGraph
+              timeline={graphed}
+              marks={marks}
+              latestMs={props.latestMs as number}
+              hoursAgo={hoursAgo}
+              environmentNames={props.environmentNames}
+              onHours={(hours) => {
+                cancelReturn();
+                props.onHours(hours);
+              }}
+            />
+          ) : null}
           <input
             className="dk-time"
             type="range"
