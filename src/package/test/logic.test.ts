@@ -16,11 +16,12 @@ import { aggregate, buildTable, comparator, legendCounts, severity, stats, worst
 import type { DataCell } from '../src/table';
 import { deployInShort, deploySaid, heightsOf, indexAt, joinTimelines, nearestPlace, scoreLevel, seriesOf, stepPath } from '../src/timegraph';
 import { glidingAt, heldAt, hoursAtPlace, hoursAtValue, marksFor, pausedAt, placeAtHours, sliderMax, valueAtHours } from '../src/timeline';
-import type { Grid, Overview, Timeline } from '../src/types';
-import { failureHint, failureSaid } from '../src/useDashboardData';
+import type { Grid, HistoryDocument, Overview, Timeline } from '../src/types';
+import { failureHint, failureSaid, spanFor } from '../src/useDashboardData';
 import { viewFromQuery, viewToQuery, DEFAULT_VIEW } from '../src/view';
 import { toYaml } from '../src/yaml';
 import gridJson from './fixtures/grid-full.json';
+import historyJson from './fixtures/history-full.json';
 import overviewJson from './fixtures/overview-full.json';
 import timelineJson from './fixtures/timeline-full.json';
 
@@ -331,6 +332,37 @@ test('a timeline becomes lines of steps, and answers join into one', () => {
 
   assert.equal(nearestPlace([0.1, 0.5, 0.52], 0.51, 0.02), 1);
   assert.equal(nearestPlace([0.1, 0.5], 0.3, 0.02), null);
+});
+
+test('how far history goes comes from an overview of now, or is asked for by itself', async () => {
+  const said = historyJson as unknown as HistoryDocument;
+  const asked: string[] = [];
+  const answering: Fetch = (input) => {
+    asked.push(input);
+    return Promise.resolve({ ok: true, status: 200, type: 'basic', json: () => Promise.resolve(said) } as unknown as Response);
+  };
+  const client = createClient('', answering);
+
+  // An overview of now says, and nothing more is asked.
+  assert.deepEqual(await spanFor(client, overview), overview.history);
+  assert.deepEqual(asked, []);
+
+  // One of a past moment does not: the api is asked, and only the span kept.
+  const past: Overview = { ...overview, at: '2026-12-01T00:00:00Z' };
+  delete past.history;
+  assert.deepEqual(await spanFor(client, past), { earliest: said.earliest, latest: said.latest });
+  assert.deepEqual(asked, ['/api/v1/history']);
+
+  // Nothing has reported yet: there is only now.
+  const bare: Fetch = () =>
+    Promise.resolve({ ok: true, status: 200, type: 'basic', json: () => Promise.resolve({ apiVersion: said.apiVersion, latest: said.latest }) } as unknown as Response);
+  assert.deepEqual(await spanFor(createClient('', bare), past), { latest: said.latest });
+
+  // An api from before history could be asked for, and a host's client
+  // that cannot ask: nothing is heard, and nothing fails.
+  const older: Fetch = () => Promise.resolve({ ok: false, status: 404, type: 'basic', text: () => Promise.resolve('') } as unknown as Response);
+  assert.equal(await spanFor(createClient('', older), past), null);
+  assert.equal(await spanFor({ ...client, history: undefined }, past), null);
 });
 
 test('a timeline is asked for over a window, under a rule', async () => {

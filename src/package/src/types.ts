@@ -48,15 +48,30 @@ export interface OverviewPipeline {
   workloads: number;
 }
 
+// How far back there is anything to show: the oldest moment any environment
+// still has data for, left out if none has reported, and now by the api's
+// clock.
+export interface HistorySpan {
+  earliest?: string;
+  latest: string;
+}
+
 export interface Overview {
   apiVersion: string;
   at: string;
-  history: { earliest?: string; latest: string };
+  // Only in an overview of now. One of a moment that was asked for leaves
+  // it out: it is not of that moment, and is asked for by itself.
+  history?: HistorySpan;
   strategy: string;
   strategies: OverviewStrategy[];
   statuses: { id: Status; band: string }[];
   environments: OverviewEnvironment[];
   pipelines: OverviewPipeline[];
+}
+
+// History asked for by itself.
+export interface HistoryDocument extends HistorySpan {
+  apiVersion: string;
 }
 
 // --- Grid --------------------------------------------------------------------

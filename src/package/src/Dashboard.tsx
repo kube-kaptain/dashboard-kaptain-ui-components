@@ -320,8 +320,9 @@ export function Dashboard(props: DashboardProps) {
     [table, rows, view.mode, widths, available],
   );
 
-  const latestMs = overview ? Date.parse(overview.history.latest) : Date.now();
-  const earliestMs = overview && overview.history.earliest ? Date.parse(overview.history.earliest) : latestMs;
+  const history = data.history;
+  const latestMs = history ? Date.parse(history.latest) : Date.now();
+  const earliestMs = history && history.earliest ? Date.parse(history.earliest) : latestMs;
   const spanHours = Math.max(0, (latestMs - earliestMs) / 3600000);
   const hoursAgo = moment === null ? 0 : Math.max(0, (latestMs - moment) / 3600000);
 
@@ -329,7 +330,7 @@ export function Dashboard(props: DashboardProps) {
   const timeline = useTimeline(client, {
     tab: view.tab,
     strategy: view.strategy,
-    earliest: overview && overview.history.earliest ? overview.history.earliest : null,
+    earliest: history && history.earliest ? history.earliest : null,
     latestMs,
   });
   const environmentNames = useMemo(() => {

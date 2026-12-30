@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
 //
-// The dashboard api, as far as a UI uses it: four documents, all read.
+// The dashboard api, as far as a UI uses it: five documents, all read.
 
-import type { Config, Grid, Overview, Timeline } from './types';
+import type { Config, Grid, HistoryDocument, Overview, Timeline } from './types';
 
 export interface Moment {
   // The moment to show, as an RFC 3339 time. Left out, it is now.
@@ -26,6 +26,10 @@ export interface DashboardClient {
   pipelineGrid(pipeline: string, moment?: Moment, signal?: AbortSignal): Promise<Grid>;
   environmentGrid(environment: string, moment?: Moment, signal?: AbortSignal): Promise<Grid>;
   config(signal?: AbortSignal): Promise<Config>;
+  // How far back there is anything to show, as it is now. An overview of a
+  // past moment does not say. A host's own client may leave this out, and
+  // the time bar then keeps the span it last knew.
+  history?(signal?: AbortSignal): Promise<HistoryDocument>;
   // A tab over a window. A host's own client may leave these out, and the
   // graph over the time bar is then not drawn.
   pipelineTimeline?(pipeline: string, window: TimeWindow, signal?: AbortSignal): Promise<Timeline>;
@@ -126,6 +130,7 @@ export function createClient(baseUrl: string = '', fetchImpl?: Fetch): Dashboard
     environmentGrid: (environment, moment, signal) =>
       get<Grid>('/environments/' + encodeURIComponent(environment) + '/grid' + query(moment), signal),
     config: (signal) => get<Config>('/config', signal),
+    history: (signal) => get<HistoryDocument>('/history', signal),
     pipelineTimeline: (pipeline, window, signal) =>
       get<Timeline>('/pipelines/' + encodeURIComponent(pipeline) + '/timeline' + windowQuery(window), signal),
     environmentTimeline: (environment, window, signal) =>
