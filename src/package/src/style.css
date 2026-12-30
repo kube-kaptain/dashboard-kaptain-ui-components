@@ -765,26 +765,53 @@
     letter-spacing: 0.04em;
     color: var(--ink-2);
   }
-  /* As wide for "on" as for "off", so the slider beside the button does not
-     change length when moving it turns tracking off. */
-  .track-btn b { display: inline-block; width: 3ch; font-family: var(--mono); font-weight: 500; text-align: left; }
+  /* As wide for "Static" as for "Tracking", so the slider beside the button
+     does not change length when moving it stops the tracking. */
+  .track-btn { width: 86px; text-align: center; }
   .track-btn.is-on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-  .track-btn.is-on b { color: var(--accent); }
+
+  /* The scale: one word that flips where there is room for the longer of
+     the two, as wide for either, and both in short where there is not. */
+  .scale-pick { flex: none; display: inline-flex; }
+  .scale-flip {
+    width: 104px;
+    padding: 5px 11px;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 2px;
+    font-family: var(--cond);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+    text-align: center;
+  }
+  .scale-flip:hover { color: var(--ink); border-color: var(--accent); }
+  .scale-pick .seg { display: none; }
+  .scale-pick .seg button { padding: 5px 9px; font-family: var(--cond); font-weight: 500; letter-spacing: 0.04em; }
 
   .time-rail { flex: 1; min-width: 0; }
   /* A sideways drag that starts on the slider is the slider's, and never
      scrolls the page. Up and down from it still does. */
   .dk-time { display: block; width: 100%; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
-  .time-ticks { display: flex; justify-content: space-between; margin-top: 2px; }
+  /* Each mark stands under the place the slider's thumb is at for it: the
+     thumb travels from half its width in at one end to half its width in
+     at the other. The marks at the two ends keep to the edges. */
+  .time-ticks { position: relative; height: 15px; margin-top: 2px; }
   .time-tick {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
     padding: 0;
     background: none;
     border: 0;
     font-family: var(--mono);
     font-size: 10.5px;
+    line-height: 15px;
     color: var(--ink-3);
     white-space: nowrap;
   }
+  .time-tick.is-first { left: 0; transform: none; }
+  .time-tick.is-last { right: 0; transform: none; }
   .time-tick:hover { color: var(--ink); }
   .time-tick.is-here { color: var(--accent); font-weight: 500; }
   .tick-short { display: none; }
@@ -799,7 +826,7 @@
      in the bar, and what is beside it sits level with the slider, not
      half way up the graph. */
   .timebar.has-graph .timebar-in { align-items: flex-end; }
-  .timebar.has-graph .track-btn { margin-bottom: 2px; }
+  .timebar.has-graph .track-btn, .timebar.has-graph .scale-pick { margin-bottom: 2px; }
   .timebar.has-graph .time-now { margin-bottom: 9px; }
 
   .timegraph { margin-bottom: 3px; }
@@ -854,23 +881,42 @@
 
   .tg-cursor { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
 
-  /* With no room for all of it on a line, it stacks: the button and the
-     moment shown, then the slider across the whole width, then the marks,
-     in a few letters each. */
+  /* Before the marks have no room for their words, they are said in a few
+     letters each. */
+  @container timebar (max-width: 1299px) {
+    .tick-long { display: none; }
+    .tick-short { display: inline; }
+  }
+  /* With no room for all of it on a line, it stacks: the buttons and the
+     moment shown, then the slider across the whole width, then the marks.
+     The scale is both its words in short, side by side. */
   @container timebar (max-width: 999px) {
     .timebar-in { flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px 7px; }
     .time-rail { order: 3; flex: 0 0 100%; }
     .time-now { margin-left: auto; }
     .dk-time-label { text-align: right; }
-    .time-tick { padding: 4px 1px; font-size: 11.5px; }
-    .tick-long { display: none; }
-    .tick-short { display: inline; }
+    .time-ticks { height: 24px; }
+    .time-tick { padding: 4px 1px; font-size: 11.5px; line-height: 16px; }
+    .scale-flip { display: none; }
+    .scale-pick .seg { display: inline-flex; }
     .timebar.has-graph .timebar-in { align-items: center; }
-    .timebar.has-graph .track-btn, .timebar.has-graph .time-now { margin-bottom: 0; }
+    .timebar.has-graph .track-btn, .timebar.has-graph .scale-pick, .timebar.has-graph .time-now { margin-bottom: 0; }
   }
-  /* Narrower still, the words before the moment go, and the moment stays. */
-  @container timebar (max-width: 379px) {
+  /* Narrower still, a date near either end has no room beside the end's own
+     mark, and the words before the moment go, and the moment stays. */
+  @container timebar (max-width: 599px) {
+    .time-tick.is-near-an-end { display: none; }
+  }
+  @container timebar (max-width: 449px) {
     .time-now .cap { display: none; }
+  }
+  /* And on the narrowest, the buttons close up, to stay on the one line. */
+  @container timebar (max-width: 379px) {
+    .timebar-in { column-gap: 8px; }
+    .track-btn { width: 78px; padding: 5px 6px; }
+  }
+  @container timebar (max-width: 339px) {
+    .time-tick { font-size: 10.5px; }
   }
 
   /* --- Sheets --------------------------------------------------------------- */

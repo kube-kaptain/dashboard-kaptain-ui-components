@@ -21,6 +21,7 @@ import { columnWidths, visibleRows } from './rows';
 import type { Mode } from './rows';
 import { buildTable } from './table';
 import { glidingAt, heldAt, pausedAt } from './timeline';
+import type { ScaleKind } from './timeline';
 import type { Config } from './types';
 import { useDashboardData } from './useDashboardData';
 import { useTimeline } from './useTimeline';
@@ -72,6 +73,7 @@ interface Remembered {
   configFormat?: ConfigFormat;
   oneEnvironment?: string | null;
   theme?: ThemeChoice;
+  scale?: ScaleKind;
 }
 
 function recall(storageKey: string | null): Remembered {
@@ -119,6 +121,7 @@ export function Dashboard(props: DashboardProps) {
     strategy: saved.strategy || null,
     sortKey: saved.sortKey || DEFAULT_VIEW.sortKey,
     sortDir: saved.sortDir === -1 ? -1 : 1,
+    scale: saved.scale === 'linear' ? 'linear' : DEFAULT_VIEW.scale,
     ...initial,
   }));
   // The moment shown, in milliseconds. Null is now. It follows the slider at
@@ -168,8 +171,9 @@ export function Dashboard(props: DashboardProps) {
       configFormat,
       oneEnvironment,
       theme: themeChoice,
+      scale: view.scale,
     });
-  }, [storageKey, view.tab, view.mode, view.strategy, view.sortKey, view.sortDir, widths, configFormat, oneEnvironment, themeChoice]);
+  }, [storageKey, view.tab, view.mode, view.strategy, view.sortKey, view.sortDir, view.scale, widths, configFormat, oneEnvironment, themeChoice]);
 
   const onViewChange = useRef(props.onViewChange);
   onViewChange.current = props.onViewChange;
@@ -498,6 +502,8 @@ export function Dashboard(props: DashboardProps) {
           onGlide={glideHours}
           tracking={tracking}
           onTracking={track}
+          scale={view.scale}
+          onScale={(scale) => change({ scale })}
           timeline={timeline}
           latestMs={latestMs}
           environmentNames={environmentNames}

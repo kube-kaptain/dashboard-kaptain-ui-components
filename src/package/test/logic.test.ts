@@ -15,7 +15,7 @@ import type { RowsView } from '../src/rows';
 import { aggregate, buildTable, comparator, legendCounts, severity, stats, worstStatus } from '../src/table';
 import type { DataCell } from '../src/table';
 import { deployInShort, deploySaid, heightsOf, indexAt, joinTimelines, nearestPlace, scoreLevel, seriesOf, stepPath } from '../src/timegraph';
-import { glidingAt, heldAt, hoursAtPlace, hoursAtValue, marksFor, pausedAt, placeAtHours, sliderMax, valueAtHours } from '../src/timeline';
+import { glidingAt, heldAt, hoursAtPlace, hoursAtValue, linearScale, logScale, marksFor, pausedAt, placeAtHours, scaleFor, sliderMax, valueAtHours } from '../src/timeline';
 import type { Grid, HistoryDocument, Overview, Timeline } from '../src/types';
 import { failureHint, failureSaid, spanFor } from '../src/useDashboardData';
 import { daysOver, readHistory } from '../src/useTimeline';
@@ -257,26 +257,78 @@ test('the time bar maps places to moments and back', () => {
   assert.deepEqual(short.map((mark) => mark.label), ['now', '1 hour ago', 'start']);
   // Each has a form of a few letters, for a bar with no room for the words.
   assert.deepEqual(marksFor(2160).map((mark) => mark.short), ['now', '1h', '6h', '1d', '3d', '1w', '2w', '3w', '6w', '3mo']);
-  const marks = marksFor(504);
+  const scale = logScale(504);
+  const marks = scale.marks;
+  assert.equal(scale.kind, 'log');
   assert.equal(marks[marks.length - 1].label, '3 weeks ago');
-  const max = sliderMax(marks);
-  assert.equal(hoursAtValue(marks, max), 0);
-  assert.equal(hoursAtValue(marks, 0), 504);
+  const max = scale.max;
+  assert.equal(max, sliderMax(marks));
+  assert.equal(hoursAtValue(scale, max), 0);
+  assert.equal(hoursAtValue(scale, 0), 504);
   [0, 1, 3.5, 24, 100, 504].forEach((hours) => {
-    const back = hoursAtValue(marks, valueAtHours(marks, hours));
+    const back = hoursAtValue(scale, valueAtHours(scale, hours));
     assert.ok(Math.abs(back - hours) <= Math.max(0.1, hours * 0.05), hours + ' came back as ' + back);
   });
   // The same scale as a part of the bar's length, for what is drawn over it:
   // now at its right-hand end, the far end at its left, each mark evenly
   // spaced, and a moment in between where the slider would put it.
-  assert.equal(placeAtHours(marks, 0), 1);
-  assert.equal(placeAtHours(marks, 504), 0);
-  assert.equal(placeAtHours(marks, 9999), 0, 'before history starts is the far end');
-  marks.forEach((mark, index) => assert.ok(Math.abs(placeAtHours(marks, mark.hoursAgo) - (1 - index / (marks.length - 1))) < 1e-9));
-  [0.5, 3.5, 24, 100, 400].forEach((hours) => {
-    assert.ok(Math.abs(placeAtHours(marks, hours) * max - valueAtHours(marks, hours)) <= 0.5, 'the slider is at the same place, to its nearest unit');
-    assert.ok(Math.abs(hoursAtPlace(marks, placeAtHours(marks, hours)) - hours) < 1e-6);
+  assert.equal(placeAtHours(scale, 0), 1);
+  assert.equal(placeAtHours(scale, 504), 0);
+  assert.equal(placeAtHours(scale, 9999), 0, 'before history starts is the far end');
+  marks.forEach((mark, index) => {
+    assert.ok(Math.abs(mark.place - (1 - index / (marks.length - 1))) < 1e-9, 'the marks are evenly spaced along the bar');
+    assert.ok(Math.abs(placeAtHours(scale, mark.hoursAgo) - mark.place) < 1e-9);
   });
+  [0.5, 3.5, 24, 100, 400].forEach((hours) => {
+    assert.ok(Math.abs(placeAtHours(scale, hours) * max - valueAtHours(scale, hours)) <= 0.5, 'the slider is at the same place, to its nearest unit');
+    assert.ok(Math.abs(hoursAtPlace(scale, placeAtHours(scale, hours)) - hours) < 1e-6);
+  });
+  // Recent time is stretched: the last hour has as much of the bar as the
+  // week between two and three weeks back.
+  assert.ok(Math.abs(placeAtHours(scale, 0) - placeAtHours(scale, 1) - (placeAtHours(scale, 336) - placeAtHours(scale, 504))) < 1e-9);
+  assert.equal(scaleFor('log', 504, 0).kind, 'log');
+});
+
+test('the linear scale gives every hour the same width, and marks it in dates', () => {
+  // Three weeks of history up to 09:30 on Thursday the 10th of December.
+  const latest = Date.parse('2026-12-10T09:30:00Z');
+  const scale = linearScale(504, latest);
+  assert.equal(scale.kind, 'linear');
+  assert.equal(scaleFor('linear', 504, latest).marks.length, scale.marks.length);
+  // Any two stretches of the same length are the same width, wherever they fall.
+  const width = (from: number, to: number) => placeAtHours(scale, from) - placeAtHours(scale, to);
+  assert.ok(Math.abs(width(0, 1) - width(400, 401)) < 1e-9);
+  assert.ok(Math.abs(width(0, 1) - 1 / 504) < 1e-9);
+  assert.equal(placeAtHours(scale, 0), 1);
+  assert.ok(Math.abs(placeAtHours(scale, 252) - 0.5) < 1e-9, 'half way back is half way along');
+  assert.equal(placeAtHours(scale, 504), 0);
+  assert.equal(placeAtHours(scale, 9999), 0);
+  [0, 0.5, 3.5, 24, 100, 400, 504].forEach((hours) => {
+    assert.ok(Math.abs(hoursAtPlace(scale, placeAtHours(scale, hours)) - hours) < 1e-6);
+    // The slider is fine enough to come back within half an hour.
+    assert.ok(Math.abs(hoursAtValue(scale, valueAtHours(scale, hours)) - hours) <= 0.5, hours + ' hours');
+  });
+  assert.equal(hoursAtValue(scale, scale.max), 0);
+  assert.equal(hoursAtValue(scale, 0), 504);
+
+  // Now first, the far end last, and between them midnights, UTC, a week
+  // apart from a Monday, each where it falls and none crowding an end.
+  const marks = scale.marks;
+  assert.deepEqual(marks.map((mark) => mark.label), ['now', 'Mon 7 Dec', 'Mon 30 Nov', 'Mon 23 Nov', 'start']);
+  assert.deepEqual(marks.map((mark) => mark.short), ['now', '7 Dec', '30 Nov', '23 Nov', 'start']);
+  assert.equal(marks[1].hoursAgo, 81.5, 'midnight on the 7th is three days, nine and a half hours back');
+  marks.forEach((mark) => assert.ok(Math.abs(mark.place - (1 - mark.hoursAgo / 504)) < 1e-9, mark.label + ' is where its moment falls'));
+
+  // A short history is marked in hours of the day.
+  const day = linearScale(6, latest);
+  assert.deepEqual(day.marks.map((mark) => mark.short), ['now', '09:00', '08:00', '07:00', '06:00', '05:00', '04:00', 'start']);
+  assert.equal(day.marks[1].label, '10 Dec 09:00');
+  // A mark that would sit under an end's own is left out: 16:00 here is a
+  // minute before now.
+  assert.deepEqual(linearScale(6, Date.parse('2026-12-10T16:01:00Z')).marks.map((mark) => mark.short), ['now', '15:00', '14:00', '13:00', '12:00', '11:00', 'start']);
+  // With no history there is only now.
+  assert.deepEqual(linearScale(0, latest).marks.map((mark) => mark.label), ['now']);
+  assert.equal(hoursAtValue(linearScale(0, latest), 5), 0);
 });
 
 test('a timeline becomes lines of steps, and answers join into one', () => {
@@ -470,6 +522,11 @@ test('a view survives a trip through a query string', () => {
   const back = viewFromQuery('?' + viewToQuery(view));
   assert.deepEqual({ ...DEFAULT_VIEW, ...back }, view);
   assert.deepEqual(viewFromQuery('view=nonsense&at=never'), {});
+  // The time bar's scale is said only when it is not the usual one.
+  assert.equal(viewToQuery({ ...DEFAULT_VIEW, scale: 'linear' }), 'scale=linear');
+  assert.deepEqual(viewFromQuery('scale=linear'), { scale: 'linear' });
+  assert.deepEqual(viewFromQuery('scale=log'), { scale: 'log' });
+  assert.deepEqual(viewFromQuery('scale=sideways'), {});
 });
 
 test('the config is written as YAML a parser would read back the same', () => {

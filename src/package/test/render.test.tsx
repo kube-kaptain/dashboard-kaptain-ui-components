@@ -275,15 +275,61 @@ test('the sheets and the time bar draw', () => {
   const bar = draw(6, false);
   assert.ok(bar.indexOf('6 hours ago') >= 0);
   assert.ok(bar.indexOf('1 week ago') >= 0);
-  assert.ok(bar.indexOf('Tracking <b>off</b>') >= 0);
+  assert.ok(/<button[^>]*class="track-btn"[^>]*>Static<\/button>/.test(bar), bar);
   // At now and following it.
   const following = draw(0, true);
-  assert.ok(following.indexOf('Tracking <b>on</b>') >= 0);
+  assert.ok(/<button[^>]*class="track-btn is-on"[^>]*>Tracking<\/button>/.test(following), following);
   assert.ok(following.indexOf('<output class="dk-time-label">now</output>') >= 0, following);
   // Held at the instant it was paused: that is not now, and does not say so.
   const paused = draw(0, false);
   assert.ok(paused.indexOf('<output class="dk-time-label is-past">a moment ago</output>') >= 0, paused);
   assert.equal(bar.indexOf('timegraph'), -1, 'with no timeline there is no graph');
+  assert.equal(bar.indexOf('scale-pick'), -1, 'with nothing to tell of a choice of scale, none is offered');
+});
+
+test('the time bar says its scale, and marks each scale in its own way', () => {
+  const latestMs = Date.parse('2026-12-10T09:30:00Z');
+  const draw = (scale: 'log' | 'linear') =>
+    renderToStaticMarkup(
+      <TimeBar
+        spanHours={504}
+        hoursAgo={252}
+        onHours={nothing}
+        onGlide={nothing}
+        tracking={false}
+        onTracking={nothing}
+        scale={scale}
+        onScale={nothing}
+        latestMs={latestMs}
+      />,
+    );
+  // Logarithmic: the word in full where there is room, and both in short
+  // with this one marked where there is not. Its marks say how long ago.
+  const log = draw('log');
+  assert.ok(/<button[^>]*class="scale-flip"[^>]*>Logarithmic<\/button>/.test(log), log);
+  assert.ok(log.indexOf('<button type="button" class="is-on" aria-pressed="true">Log</button>') >= 0, log);
+  assert.ok(log.indexOf('<button type="button" aria-pressed="false">Lin</button>') >= 0);
+  assert.ok(log.indexOf('2 weeks ago') >= 0);
+  assert.equal(log.indexOf('30 Nov'), -1);
+  // Linear: the same the other way about, and its marks are dates, each
+  // put where its moment falls.
+  const linear = draw('linear');
+  assert.ok(/<button[^>]*class="scale-flip"[^>]*>Linear<\/button>/.test(linear), linear);
+  assert.ok(linear.indexOf('<button type="button" class="is-on" aria-pressed="true">Lin</button>') >= 0);
+  assert.ok(linear.indexOf('Mon 30 Nov') >= 0);
+  assert.equal(linear.indexOf('weeks ago'), -1);
+  assert.ok(/class="time-tick"[^>]*style="left:calc\(8px \+ \(100% - 16px\) \* 0\.50496/.test(linear), linear);
+  // Half way back is the middle of the slider on a linear bar, and well to
+  // the left of it on a logarithmic one.
+  assert.ok(linear.indexOf('max="2000"') >= 0 && linear.indexOf('value="1000"') >= 0, linear);
+  assert.ok(log.indexOf('max="700"') >= 0 && log.indexOf('value="150"') >= 0, log);
+  assert.equal(linear.indexOf('is-near-an-end'), -1, 'none of these dates is near an end');
+  // A mark near an end of the bar is said to be, for a bar with no room to
+  // show it beside the end's own: of six hours up to 09:30, 04:00 and 09:00.
+  const hours = renderToStaticMarkup(
+    <TimeBar spanHours={6} hoursAgo={1} onHours={nothing} onGlide={nothing} tracking={false} onTracking={nothing} scale="linear" onScale={nothing} latestMs={latestMs} />,
+  );
+  assert.equal((hours.match(/class="time-tick is-near-an-end"/g) || []).length, 2, hours);
 });
 
 test('the graph over the time bar draws the tab at the moment shown', () => {

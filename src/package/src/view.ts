@@ -5,6 +5,7 @@
 // grid is arranged. A host keeps this in its address so a view can be shared.
 
 import type { Mode } from './rows';
+import type { ScaleKind } from './timeline';
 
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 
@@ -20,6 +21,8 @@ export interface View {
   sortKey: string;
   sortDir: 1 | -1;
   filter: string;
+  // The time bar's scale.
+  scale: ScaleKind;
 }
 
 export const DEFAULT_VIEW: View = {
@@ -30,6 +33,7 @@ export const DEFAULT_VIEW: View = {
   sortKey: 'score',
   sortDir: 1,
   filter: '',
+  scale: 'log',
 };
 
 // What is selected, for the detail under the grid.
@@ -56,6 +60,7 @@ export function viewToQuery(view: View): string {
     parts.push('sort=' + encodeURIComponent((view.sortDir === -1 ? '-' : '') + view.sortKey));
   }
   if (view.filter) parts.push('filter=' + encodeURIComponent(view.filter));
+  if (view.scale !== DEFAULT_VIEW.scale) parts.push('scale=' + view.scale);
   return parts.join('&');
 }
 
@@ -79,6 +84,7 @@ export function viewFromQuery(query: string): Partial<View> {
       else if (key === 'strategy' && value) view.strategy = value;
       else if (key === 'view' && MODES.indexOf(value as Mode) >= 0) view.mode = value as Mode;
       else if (key === 'filter') view.filter = value;
+      else if (key === 'scale' && (value === 'log' || value === 'linear')) view.scale = value;
       else if (key === 'sort' && value) {
         view.sortDir = value.charAt(0) === '-' ? -1 : 1;
         view.sortKey = value.replace(/^-/, '');

@@ -4,15 +4,21 @@
 // The time bar: a slider over the history the api holds, from its earliest
 // moment on the left to now on the right.
 //
-// Tracking on: the view is at now and follows it. Tracking off: the view
-// holds one moment. Moving the bar turns tracking off, and the view stays
-// where it was put. The button turns it off too, which holds the moment
-// shown, and turns it back on, which glides the bar back to now.
+// Tracking: the view is at now and follows it. Static: the view holds one
+// moment. Moving the bar makes it static, and the view stays where it was
+// put. The button does too, which holds the moment shown, and makes it
+// tracking again, which glides the bar back to now.
+//
+// The bar's scale is logarithmic or linear, and the reader chooses. The
+// slider, its marks and the graph over it are all on the one scale.
 
 import { useEffect, useMemo, useRef } from 'react';
 import { timeSaid } from '../format';
-import { STEP, hoursAtValue, marksFor, sliderMax, valueAtHours } from '../timeline';
+import { hoursAtValue, scaleFor, valueAtHours } from '../timeline';
+import type { ScaleKind } from '../timeline';
 import type { Timeline } from '../types';
+import { Segmented } from './Chrome';
+import type { Option } from './Chrome';
 import { TimeGraph } from './TimeGraph';
 
 // How long the glide back to now takes, in milliseconds: a second for each
@@ -20,6 +26,18 @@ import { TimeGraph } from './TimeGraph';
 const GLIDE_MS_A_WEEK = 1000;
 const GLIDE_LEAST_MS = 1000;
 const HOURS_A_WEEK = 168;
+
+const SCALES: Option[] = [
+  { id: 'linear', label: 'Lin' },
+  { id: 'log', label: 'Log' },
+];
+const SCALES_SAID =
+  'Linear: every hour is the same width. Logarithmic: recent time is stretched, so the last hour gets as much room as weeks further back.';
+
+// A mark of the linear scale this near an end of the bar has no room beside
+// that end's own on a narrow bar, and is not shown there.
+const NEAR_THE_START = 0.17;
+const NEAR_NOW = 0.87;
 
 export interface TimeBarProps {
   // How far back history goes, in hours.
@@ -32,10 +50,16 @@ export interface TimeBarProps {
   onGlide: (hours: number) => void;
   tracking: boolean;
   onTracking: (tracking: boolean) => void;
+  // The bar's scale. Left out, it is logarithmic.
+  scale?: ScaleKind;
+  // The reader chose a scale. Left out, no choice is offered.
+  onScale?: (scale: ScaleKind) => void;
   // The tab's pods, score and deploys over history, drawn as a graph over
   // the slider. Left out or null, there is no graph. It needs the moment at
   // the bar's right-hand end, in milliseconds, to place anything.
   timeline?: Timeline | null;
+  // The linear scale's dates are placed by it too. Left out, it is the
+  // page's own clock.
   latestMs?: number;
   // What each environment is called, by its full name, for a deploy's words.
   environmentNames?: Record<string, string>;
@@ -43,17 +67,21 @@ export interface TimeBarProps {
 
 export function TimeBar(props: TimeBarProps) {
   const { hoursAgo, tracking } = props;
-  // The scale only changes when history grows past another mark, not with
-  // every minute that goes by.
+  const kind: ScaleKind = props.scale || 'log';
+  // The scale only changes when history grows by a quarter of an hour, not
+  // with every moment that goes by. The linear scale's marks are dates,
+  // which move along the bar as now moves on: they are placed afresh each
+  // minute.
   const quarterHours = Math.round(props.spanHours * 4);
-  const marks = useMemo(() => marksFor(quarterHours / 4), [quarterHours]);
-  const max = sliderMax(marks);
-  const value = valueAtHours(marks, hoursAgo);
+  const minute = kind === 'linear' ? Math.floor((props.latestMs === undefined ? Date.now() : props.latestMs) / 60000) : 0;
+  const scale = useMemo(() => scaleFor(kind, quarterHours / 4, minute * 60000), [kind, quarterHours, minute]);
+  const max = scale.max;
+  const value = valueAtHours(scale, hoursAgo);
 
   const frame = useRef<number | null>(null);
   // What the glide back needs, as of the latest draw.
-  const latest = useRef({ marks, value, onGlide: props.onGlide });
-  latest.current = { marks, value, onGlide: props.onGlide };
+  const latest = useRef({ scale, value, onGlide: props.onGlide });
+  latest.current = { scale, value, onGlide: props.onGlide };
 
   function cancelReturn() {
     if (frame.current !== null) {
@@ -63,17 +91,20 @@ export function TimeBar(props: TimeBarProps) {
   }
 
   // Glide from where the bar is to now. Arriving is what makes the view
-  // follow now again, so a bar already there is told it has arrived.
+  // follow now again, so a bar already there is told it has arrived. It
+  // counts along the scale it began on, and says how far it has got in
+  // hours, so a change of scale part way leaves it going.
   function returnToNow() {
     cancelReturn();
-    const top = sliderMax(latest.current.marks);
+    const along = latest.current.scale;
+    const top = along.max;
     const from = latest.current.value;
     const distance = top - from;
     if (distance <= 0) {
       latest.current.onGlide(0);
       return;
     }
-    const weeks = hoursAtValue(latest.current.marks, from) / HOURS_A_WEEK;
+    const weeks = hoursAtValue(along, from) / HOURS_A_WEEK;
     const duration = Math.max(GLIDE_LEAST_MS, weeks * GLIDE_MS_A_WEEK);
     let started: number | null = null;
     const step = (time: number) => {
@@ -81,7 +112,7 @@ export function TimeBar(props: TimeBarProps) {
       const progress = Math.min(1, (time - started) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
       const at = progress >= 1 ? top : Math.round(from + distance * eased);
-      latest.current.onGlide(hoursAtValue(latest.current.marks, at));
+      latest.current.onGlide(hoursAtValue(along, at));
       frame.current = progress < 1 ? window.requestAnimationFrame(step) : null;
     };
     frame.current = window.requestAnimationFrame(step);
@@ -89,8 +120,12 @@ export function TimeBar(props: TimeBarProps) {
 
   useEffect(() => cancelReturn, []);
 
-  const disabled = marks.length < 2;
-  const ticks = marks.slice().reverse();
+  function pickScale(next: ScaleKind) {
+    if (props.onScale && next !== kind) props.onScale(next);
+  }
+
+  const disabled = scale.marks.length < 2;
+  const ticks = scale.marks.slice().reverse();
   // A held moment is not now, however lately it was held.
   const said = tracking || hoursAgo >= 1 / 60 ? timeSaid(hoursAgo) : 'a moment ago';
   const graphed = !disabled && props.timeline && props.latestMs !== undefined ? props.timeline : null;
@@ -102,7 +137,7 @@ export function TimeBar(props: TimeBarProps) {
           type="button"
           className={'track-btn' + (tracking ? ' is-on' : '')}
           aria-pressed={tracking}
-          title="On: the view follows now. Off: it holds the moment shown. Moving the bar turns it off."
+          title="Tracking: the view follows now. Static: it holds the moment shown. Moving the bar makes it static."
           onClick={() => {
             if (tracking) {
               cancelReturn();
@@ -113,13 +148,28 @@ export function TimeBar(props: TimeBarProps) {
             }
           }}
         >
-          Tracking <b>{tracking ? 'on' : 'off'}</b>
+          {tracking ? 'Tracking' : 'Static'}
         </button>
+        {props.onScale ? (
+          // One word that flips where there is room for the longer of the
+          // two, and both in short where there is not.
+          <span className="scale-pick" title={SCALES_SAID}>
+            <button
+              type="button"
+              className="scale-flip"
+              aria-label={(kind === 'log' ? 'Logarithmic' : 'Linear') + ' scale. Change to ' + (kind === 'log' ? 'linear' : 'logarithmic') + '.'}
+              onClick={() => pickScale(kind === 'log' ? 'linear' : 'log')}
+            >
+              {kind === 'log' ? 'Logarithmic' : 'Linear'}
+            </button>
+            <Segmented options={SCALES} current={kind} onPick={(id) => pickScale(id as ScaleKind)} />
+          </span>
+        ) : null}
         <div className="time-rail">
           {graphed ? (
             <TimeGraph
               timeline={graphed}
-              marks={marks}
+              scale={scale}
               latestMs={props.latestMs as number}
               hoursAgo={hoursAgo}
               environmentNames={props.environmentNames}
@@ -141,29 +191,35 @@ export function TimeBar(props: TimeBarProps) {
             onPointerDown={cancelReturn}
             onChange={(event) => {
               cancelReturn();
-              props.onHours(hoursAtValue(marks, Number(event.target.value)));
+              props.onHours(hoursAtValue(scale, Number(event.target.value)));
             }}
           />
           <div className="time-ticks">
             {disabled ? (
-              <span className="time-tick">no history yet</span>
+              <span className="time-tick is-first">no history yet</span>
             ) : (
-              ticks.map((mark, index) => (
-                <button
-                  key={mark.label}
-                  type="button"
-                  className={'time-tick' + (value === index * STEP ? ' is-here' : '')}
-                  onClick={() => {
-                    cancelReturn();
-                    props.onHours(mark.hoursAgo);
-                  }}
-                >
-                  <span className="tick-long">{mark.label}</span>
-                  <span className="tick-short" aria-hidden="true">
-                    {mark.short}
-                  </span>
-                </button>
-              ))
+              ticks.map((mark, index) => {
+                const end = index === 0 ? ' is-first' : index === ticks.length - 1 ? ' is-last' : '';
+                const crowded = !end && scale.kind === 'linear' && (mark.place < NEAR_THE_START || mark.place > NEAR_NOW);
+                return (
+                  <button
+                    key={mark.label}
+                    type="button"
+                    className={'time-tick' + end + (crowded ? ' is-near-an-end' : '') + (value === Math.round(mark.place * max) ? ' is-here' : '')}
+                    // Under the place the slider's thumb stands at for it.
+                    style={end ? undefined : { left: 'calc(8px + (100% - 16px) * ' + mark.place + ')' }}
+                    onClick={() => {
+                      cancelReturn();
+                      props.onHours(mark.hoursAgo);
+                    }}
+                  >
+                    <span className="tick-long">{mark.label}</span>
+                    <span className="tick-short" aria-hidden="true">
+                      {mark.short}
+                    </span>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>

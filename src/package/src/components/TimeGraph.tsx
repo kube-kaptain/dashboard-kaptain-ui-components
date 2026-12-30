@@ -16,7 +16,7 @@ import type { MouseEvent } from 'react';
 import { formatMoment, formatScore } from '../format';
 import { deployInShort, deployMs, deploySaid, heightsOf, indexAt, nearestPlace, scoreLevel, seriesOf, stepPath } from '../timegraph';
 import { hoursAtPlace, placeAtHours } from '../timeline';
-import type { Mark } from '../timeline';
+import type { Scale } from '../timeline';
 import type { Timeline } from '../types';
 
 const HOUR_MS = 3600000;
@@ -37,8 +37,8 @@ const AT_A_DEPLOY = 0.004;
 
 export interface TimeGraphProps {
   timeline: Timeline;
-  // The time bar's marks: its scale.
-  marks: Mark[];
+  // The time bar's scale.
+  scale: Scale;
   // The moment at the bar's right-hand end, in milliseconds.
   latestMs: number;
   // The moment shown, in hours before that.
@@ -50,12 +50,12 @@ export interface TimeGraphProps {
 }
 
 export function TimeGraph(props: TimeGraphProps) {
-  const { timeline, marks, latestMs } = props;
+  const { timeline, scale, latestMs } = props;
 
   const drawn = useMemo(() => {
     const names = props.environmentNames || {};
     const series = seriesOf(timeline);
-    const place = (moment: number) => placeAtHours(marks, (latestMs - moment) / HOUR_MS);
+    const place = (moment: number) => placeAtHours(scale, (latestMs - moment) / HOUR_MS);
     const places = series.times.map(place);
     const xs = places.map((at) => at * WIDE);
     const total = timeline.environments.length;
@@ -83,10 +83,10 @@ export function TimeGraph(props: TimeGraphProps) {
       pods: stepPath(xs, heightsOf(series.pods, INSET, STRIP - INSET), WIDE),
       score: stepPath(xs, heightsOf(series.score.map(scoreLevel), STRIP + GAP + INSET, HIGH - INSET), WIDE),
     };
-  }, [timeline, marks, latestMs, props.environmentNames]);
+  }, [timeline, scale, latestMs, props.environmentNames]);
 
   const momentMs = latestMs - props.hoursAgo * HOUR_MS;
-  const here = placeAtHours(marks, props.hoursAgo);
+  const here = placeAtHours(scale, props.hoursAgo);
   const at = indexAt(drawn.series.times, momentMs);
   const reporting = drawn.series.reporting[at];
   const total = timeline.environments.length;
@@ -114,7 +114,7 @@ export function TimeGraph(props: TimeGraphProps) {
     );
     if (deploy !== null) props.onHours(hoursOf(drawn.deploys[deploy].moment));
     else if (step !== null) props.onHours(hoursOf(drawn.series.times[step + 1]));
-    else props.onHours(hoursAtPlace(marks, place));
+    else props.onHours(hoursAtPlace(scale, place));
   }
 
   return (
@@ -148,8 +148,8 @@ export function TimeGraph(props: TimeGraphProps) {
           {drawn.quiet.map((span) => (
             <rect key={span.from} className="tg-quiet-span" x={span.from} y={0} width={span.to - span.from} height={HIGH} />
           ))}
-          {marks.slice(1, -1).map((mark, index) => {
-            const x = (1 - (index + 1) / (marks.length - 1)) * WIDE;
+          {scale.marks.slice(1, -1).map((mark) => {
+            const x = mark.place * WIDE;
             return <line key={mark.label} className="tg-rule" x1={x} x2={x} y1={0} y2={HIGH} vectorEffect="non-scaling-stroke" />;
           })}
           <path className="tg-line tg-line-pods" d={drawn.pods} vectorEffect="non-scaling-stroke" />
