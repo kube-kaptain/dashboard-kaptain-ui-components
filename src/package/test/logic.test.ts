@@ -249,7 +249,9 @@ test('a pod says how it stands', () => {
 test('the time bar maps places to moments and back', () => {
   assert.deepEqual(marksFor(0).map((mark) => mark.label), ['now']);
   const short = marksFor(3);
-  assert.deepEqual(short.map((mark) => mark.label), ['now', '1 hour ago', 'earliest']);
+  assert.deepEqual(short.map((mark) => mark.label), ['now', '1 hour ago', 'start']);
+  // Each has a form of a few letters, for a bar with no room for the words.
+  assert.deepEqual(marksFor(2160).map((mark) => mark.short), ['now', '1h', '6h', '1d', '3d', '1w', '2w', '3w', '6w', '3mo']);
   const marks = marksFor(504);
   assert.equal(marks[marks.length - 1].label, '3 weeks ago');
   const max = sliderMax(marks);

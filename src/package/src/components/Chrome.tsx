@@ -47,6 +47,7 @@ export function Masthead(props: {
   // Null when the host decides the theme, and no choice is offered.
   theme: ThemeChoice | null;
   onTheme: (theme: ThemeChoice) => void;
+  onConfig: () => void;
 }) {
   return (
     <header className="mast">
@@ -55,6 +56,9 @@ export function Masthead(props: {
         {props.title !== null ? <h1>{props.title}</h1> : null}
       </div>
       <div className="mast-tools">
+        <button type="button" className="btn btn-quiet" title="Show pipeline configuration" onClick={props.onConfig}>
+          Show config
+        </button>
         <input
           className="dk-filter"
           type="search"
@@ -249,7 +253,7 @@ export function Toolbar(props: {
 
 // --- Foot --------------------------------------------------------------------
 
-export function Foot(props: { table: Table | null; onConfig: () => void }) {
+export function Foot(props: { table: Table | null }) {
   const table = props.table;
   const counts = table ? legendCounts(table) : {};
   // Out of date and no data are said of a whole environment, so their counts
@@ -284,11 +288,6 @@ export function Foot(props: { table: Table | null; onConfig: () => void }) {
             </span>
           </>
         ) : null}
-      </div>
-      <div className="foot-end">
-        <button type="button" className="btn btn-quiet" onClick={props.onConfig}>
-          Show pipeline configuration
-        </button>
       </div>
     </footer>
   );

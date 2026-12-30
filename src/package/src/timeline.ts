@@ -6,6 +6,8 @@
 
 export interface Mark {
   label: string;
+  // The same in a few letters, for a bar with no room for the words.
+  short: string;
   hoursAgo: number;
 }
 
@@ -13,16 +15,16 @@ export interface Mark {
 export const STEP = 100;
 
 const MARKS: Mark[] = [
-  { label: 'now', hoursAgo: 0 },
-  { label: '1 hour ago', hoursAgo: 1 },
-  { label: '6 hours ago', hoursAgo: 6 },
-  { label: '1 day ago', hoursAgo: 24 },
-  { label: '3 days ago', hoursAgo: 72 },
-  { label: '1 week ago', hoursAgo: 168 },
-  { label: '2 weeks ago', hoursAgo: 336 },
-  { label: '3 weeks ago', hoursAgo: 504 },
-  { label: '6 weeks ago', hoursAgo: 1008 },
-  { label: '3 months ago', hoursAgo: 2160 },
+  { label: 'now', short: 'now', hoursAgo: 0 },
+  { label: '1 hour ago', short: '1h', hoursAgo: 1 },
+  { label: '6 hours ago', short: '6h', hoursAgo: 6 },
+  { label: '1 day ago', short: '1d', hoursAgo: 24 },
+  { label: '3 days ago', short: '3d', hoursAgo: 72 },
+  { label: '1 week ago', short: '1w', hoursAgo: 168 },
+  { label: '2 weeks ago', short: '2w', hoursAgo: 336 },
+  { label: '3 weeks ago', short: '3w', hoursAgo: 504 },
+  { label: '6 weeks ago', short: '6w', hoursAgo: 1008 },
+  { label: '3 months ago', short: '3mo', hoursAgo: 2160 },
 ];
 
 // The marks for a history that goes back so many hours: the usual ones that
@@ -33,7 +35,7 @@ export function marksFor(spanHours: number): Mark[] {
   if (marks.length === 0) return [MARKS[0]];
   const last = marks[marks.length - 1].hoursAgo;
   if (spanHours > 0 && (last === 0 || spanHours > last * 1.2)) {
-    marks.push({ label: 'earliest', hoursAgo: spanHours });
+    marks.push({ label: 'start', short: 'start', hoursAgo: spanHours });
   }
   return marks;
 }

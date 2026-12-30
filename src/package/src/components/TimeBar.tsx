@@ -87,62 +87,67 @@ export function TimeBar(props: TimeBarProps) {
 
   return (
     <div className="timebar">
-      <button
-        type="button"
-        className={'track-btn' + (tracking ? ' is-on' : '')}
-        aria-pressed={tracking}
-        title="On: the view follows now. Off: it holds the moment shown. Moving the bar turns it off."
-        onClick={() => {
-          if (tracking) {
-            cancelReturn();
-            props.onTracking(false);
-          } else {
-            props.onTracking(true);
-            returnToNow();
-          }
-        }}
-      >
-        Tracking <b>{tracking ? 'on' : 'off'}</b>
-      </button>
-      <div className="time-rail">
-        <input
-          className="dk-time"
-          type="range"
-          min={0}
-          max={Math.max(max, 1)}
-          step={1}
-          value={disabled ? 1 : value}
-          disabled={disabled}
-          aria-label="Point in time shown"
-          onPointerDown={cancelReturn}
-          onChange={(event) => {
-            cancelReturn();
-            props.onHours(hoursAtValue(marks, Number(event.target.value)));
+      <div className="timebar-in">
+        <button
+          type="button"
+          className={'track-btn' + (tracking ? ' is-on' : '')}
+          aria-pressed={tracking}
+          title="On: the view follows now. Off: it holds the moment shown. Moving the bar turns it off."
+          onClick={() => {
+            if (tracking) {
+              cancelReturn();
+              props.onTracking(false);
+            } else {
+              props.onTracking(true);
+              returnToNow();
+            }
           }}
-        />
-        <div className="time-ticks">
-          {disabled ? (
-            <span className="time-tick">no history yet</span>
-          ) : (
-            ticks.map((mark, index) => (
-              <button
-                key={mark.label}
-                type="button"
-                className={'time-tick' + (value === index * STEP ? ' is-here' : '')}
-                onClick={() => {
-                  cancelReturn();
-                  props.onHours(mark.hoursAgo);
-                }}
-              >
-                {mark.label}
-              </button>
-            ))
-          )}
+        >
+          Tracking <b>{tracking ? 'on' : 'off'}</b>
+        </button>
+        <div className="time-rail">
+          <input
+            className="dk-time"
+            type="range"
+            min={0}
+            max={Math.max(max, 1)}
+            step={1}
+            value={disabled ? 1 : value}
+            disabled={disabled}
+            aria-label="Point in time shown"
+            onPointerDown={cancelReturn}
+            onChange={(event) => {
+              cancelReturn();
+              props.onHours(hoursAtValue(marks, Number(event.target.value)));
+            }}
+          />
+          <div className="time-ticks">
+            {disabled ? (
+              <span className="time-tick">no history yet</span>
+            ) : (
+              ticks.map((mark, index) => (
+                <button
+                  key={mark.label}
+                  type="button"
+                  className={'time-tick' + (value === index * STEP ? ' is-here' : '')}
+                  onClick={() => {
+                    cancelReturn();
+                    props.onHours(mark.hoursAgo);
+                  }}
+                >
+                  <span className="tick-long">{mark.label}</span>
+                  <span className="tick-short" aria-hidden="true">
+                    {mark.short}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
         </div>
-      </div>
-      <div className="time-now">
-        <span className="cap">As of</span>
-        <output className={'dk-time-label' + (tracking && hoursAgo === 0 ? '' : ' is-past')}>{said}</output>
+        <div className="time-now">
+          <span className="cap">As of</span>
+          <output className={'dk-time-label' + (tracking && hoursAgo === 0 ? '' : ' is-past')}>{said}</output>
+        </div>
       </div>
     </div>
   );

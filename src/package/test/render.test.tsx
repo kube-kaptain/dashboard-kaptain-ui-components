@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Dashboard } from '../src/Dashboard';
-import { Foot, SignedOut, Tabs, Toolbar } from '../src/components/Chrome';
+import { Foot, Masthead, SignedOut, Tabs, Toolbar } from '../src/components/Chrome';
 import { Detail } from '../src/components/Detail';
 import { Grid } from '../src/components/Grid';
 import { ConfigSheet, HelpSheet } from '../src/components/Sheets';
@@ -249,9 +249,13 @@ test('the tabs, toolbar and key draw from the overview and the grid', () => {
   );
   assert.ok(toolbar.indexOf('need a look') >= 0 || toolbar.indexOf('needs a look') >= 0);
   assert.ok(toolbar.indexOf('Out of sequence above dodgy') >= 0);
-  const foot = renderToStaticMarkup(<Foot table={table} onConfig={nothing} />);
+  const foot = renderToStaticMarkup(<Foot table={table} />);
   assert.ok(foot.indexOf('Not declared') >= 0);
-  assert.ok(foot.indexOf('Show pipeline configuration') >= 0);
+  const mast = renderToStaticMarkup(
+    <Masthead title="Dashboard" logoUrl={null} filter="" onFilter={nothing} theme="auto" onTheme={nothing} onConfig={nothing} />,
+  );
+  assert.ok(mast.indexOf('Show config') < mast.indexOf('dk-filter'), 'the configuration button comes before the filter box');
+  assert.ok(mast.indexOf('Show config') >= 0);
 });
 
 test('the sheets and the time bar draw', () => {

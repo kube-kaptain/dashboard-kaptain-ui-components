@@ -390,83 +390,86 @@ export function Dashboard(props: DashboardProps) {
 
   return (
     <div className={'dk-root' + (resizing ? ' is-resizing' : '')} data-theme={theme}>
-      <div className="dk-app" ref={appRef}>
-        <Masthead
-          title={title}
-          logoUrl={logoUrl}
-          filter={view.filter}
-          onFilter={(filter) => change({ filter })}
-          theme={props.theme ? null : themeChoice}
-          onTheme={setThemeChoice}
-        />
-
-        {data.signedOut ? (
-          <SignedOut stale={overview !== null} />
-        ) : data.error ? (
-          <div className="errors" role="alert">
-            <p>{data.error}</p>
-            {data.hint ? <p>{data.hint}</p> : null}
-            {overview ? <p>What is shown is what was last read.</p> : null}
-          </div>
-        ) : null}
-
-        {overview ? (
-          <>
-            <Tabs overview={overview} tab={view.tab} oneEnvironment={oneEnvironment} oneTable={oneTable} onTab={pickTab} />
-            <Toolbar
-              table={table}
-              overview={overview}
-              mode={view.mode}
-              onMode={(mode) => {
-                setSelection(null);
-                change({ mode });
-              }}
-              strategy={table ? table.strategy.id : overview.strategy}
-              onStrategy={(strategy) => change({ strategy })}
-              onHelp={() => setShowHelp(true)}
-            />
-            <main className="stage" ref={stageRef}>
-              <div className="grid-wrap">
-                {table ? (
-                  <Grid
-                    table={table}
-                    rows={rows}
-                    widths={columns}
-                    mode={view.mode}
-                    sortKey={view.sortKey}
-                    sortDir={view.sortDir}
-                    selection={selection}
-                    onSort={sortBy}
-                    onToggleUnit={toggleUnit}
-                    onToggleWorkload={(rowId) => setOpenWorkloads((previous) => ({ ...previous, [rowId]: !previous[rowId] }))}
-                    onSelect={select}
-                    onResize={resize}
-                    onResizing={setResizing}
-                  />
-                ) : (
-                  <p className="loading">{overview.pipelines.length === 0 && overview.environments.length === 0 ? 'No environments are configured.' : 'Loading...'}</p>
-                )}
-              </div>
-              {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
-            </main>
-            <Foot table={table} onConfig={() => setShowConfig(true)} />
-          </>
-        ) : data.error || data.signedOut ? null : (
-          <p className="loading">Loading...</p>
-        )}
-
-        {showConfig ? (
-          <ConfigSheet
-            config={config.config}
-            error={config.error}
-            format={configFormat}
-            onFormat={setConfigFormat}
-            onClose={() => setShowConfig(false)}
+      <div className="dk-wide">
+        <div className="dk-app" ref={appRef}>
+          <Masthead
+            title={title}
+            logoUrl={logoUrl}
+            filter={view.filter}
+            onFilter={(filter) => change({ filter })}
+            theme={props.theme ? null : themeChoice}
+            onTheme={setThemeChoice}
+            onConfig={() => setShowConfig(true)}
           />
-        ) : null}
-        {showHelp && table && overview ? (
-          <HelpSheet table={table} strategies={overview.strategies} onClose={() => setShowHelp(false)} />
-        ) : null}
+
+          {data.signedOut ? (
+            <SignedOut stale={overview !== null} />
+          ) : data.error ? (
+            <div className="errors" role="alert">
+              <p>{data.error}</p>
+              {data.hint ? <p>{data.hint}</p> : null}
+              {overview ? <p>What is shown is what was last read.</p> : null}
+            </div>
+          ) : null}
+
+          {overview ? (
+            <>
+              <Tabs overview={overview} tab={view.tab} oneEnvironment={oneEnvironment} oneTable={oneTable} onTab={pickTab} />
+              <Toolbar
+                table={table}
+                overview={overview}
+                mode={view.mode}
+                onMode={(mode) => {
+                  setSelection(null);
+                  change({ mode });
+                }}
+                strategy={table ? table.strategy.id : overview.strategy}
+                onStrategy={(strategy) => change({ strategy })}
+                onHelp={() => setShowHelp(true)}
+              />
+              <main className="stage" ref={stageRef}>
+                <div className="grid-wrap">
+                  {table ? (
+                    <Grid
+                      table={table}
+                      rows={rows}
+                      widths={columns}
+                      mode={view.mode}
+                      sortKey={view.sortKey}
+                      sortDir={view.sortDir}
+                      selection={selection}
+                      onSort={sortBy}
+                      onToggleUnit={toggleUnit}
+                      onToggleWorkload={(rowId) => setOpenWorkloads((previous) => ({ ...previous, [rowId]: !previous[rowId] }))}
+                      onSelect={select}
+                      onResize={resize}
+                      onResizing={setResizing}
+                    />
+                  ) : (
+                    <p className="loading">{overview.pipelines.length === 0 && overview.environments.length === 0 ? 'No environments are configured.' : 'Loading...'}</p>
+                  )}
+                </div>
+                {table && selection ? <Detail table={table} selection={selection} onSelect={setSelection} /> : null}
+              </main>
+              <Foot table={table} />
+            </>
+          ) : data.error || data.signedOut ? null : (
+            <p className="loading">Loading...</p>
+          )}
+
+          {showConfig ? (
+            <ConfigSheet
+              config={config.config}
+              error={config.error}
+              format={configFormat}
+              onFormat={setConfigFormat}
+              onClose={() => setShowConfig(false)}
+            />
+          ) : null}
+          {showHelp && table && overview ? (
+            <HelpSheet table={table} strategies={overview.strategies} onClose={() => setShowHelp(false)} />
+          ) : null}
+        </div>
       </div>
 
       {overview ? (
