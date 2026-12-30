@@ -270,7 +270,7 @@ test('the sheets and the time bar draw', () => {
   assert.ok(config.indexOf('pipelines:') >= 0);
   const draw = (hoursAgo: number, tracking: boolean) =>
     renderToStaticMarkup(
-      <TimeBar spanHours={200} hoursAgo={hoursAgo} onHours={nothing} onGlide={nothing} tracking={tracking} onTracking={nothing} />,
+      <TimeBar spanHours={200} hoursAgo={hoursAgo} onHours={nothing} onGlide={nothing} tracking={tracking} onTracking={nothing} scale="log" />,
     );
   const bar = draw(6, false);
   assert.ok(bar.indexOf('6 hours ago') >= 0);

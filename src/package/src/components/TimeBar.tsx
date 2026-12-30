@@ -9,7 +9,7 @@
 // put. The button does too, which holds the moment shown, and makes it
 // tracking again, which glides the bar back to now.
 //
-// The bar's scale is logarithmic or linear, and the reader chooses. The
+// The bar's scale is linear unless the reader chooses logarithmic. The
 // slider, its marks and the graph over it are all on the one scale.
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -50,7 +50,7 @@ export interface TimeBarProps {
   onGlide: (hours: number) => void;
   tracking: boolean;
   onTracking: (tracking: boolean) => void;
-  // The bar's scale. Left out, it is logarithmic.
+  // The bar's scale. Left out, it is linear.
   scale?: ScaleKind;
   // The reader chose a scale. Left out, no choice is offered.
   onScale?: (scale: ScaleKind) => void;
@@ -67,7 +67,7 @@ export interface TimeBarProps {
 
 export function TimeBar(props: TimeBarProps) {
   const { hoursAgo, tracking } = props;
-  const kind: ScaleKind = props.scale || 'log';
+  const kind: ScaleKind = props.scale || 'linear';
   // The scale only changes when history grows by a quarter of an hour, not
   // with every moment that goes by. The linear scale's marks are dates,
   // which move along the bar as now moves on: they are placed afresh each

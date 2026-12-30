@@ -33,7 +33,7 @@ export const DEFAULT_VIEW: View = {
   sortKey: 'score',
   sortDir: 1,
   filter: '',
-  scale: 'log',
+  scale: 'linear',
 };
 
 // What is selected, for the detail under the grid.

@@ -523,7 +523,8 @@ test('a view survives a trip through a query string', () => {
   assert.deepEqual({ ...DEFAULT_VIEW, ...back }, view);
   assert.deepEqual(viewFromQuery('view=nonsense&at=never'), {});
   // The time bar's scale is said only when it is not the usual one.
-  assert.equal(viewToQuery({ ...DEFAULT_VIEW, scale: 'linear' }), 'scale=linear');
+  assert.equal(DEFAULT_VIEW.scale, 'linear');
+  assert.equal(viewToQuery({ ...DEFAULT_VIEW, scale: 'log' }), 'scale=log');
   assert.deepEqual(viewFromQuery('scale=linear'), { scale: 'linear' });
   assert.deepEqual(viewFromQuery('scale=log'), { scale: 'log' });
   assert.deepEqual(viewFromQuery('scale=sideways'), {});

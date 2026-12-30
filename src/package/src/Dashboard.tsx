@@ -121,7 +121,7 @@ export function Dashboard(props: DashboardProps) {
     strategy: saved.strategy || null,
     sortKey: saved.sortKey || DEFAULT_VIEW.sortKey,
     sortDir: saved.sortDir === -1 ? -1 : 1,
-    scale: saved.scale === 'linear' ? 'linear' : DEFAULT_VIEW.scale,
+    scale: saved.scale === 'log' || saved.scale === 'linear' ? saved.scale : DEFAULT_VIEW.scale,
     ...initial,
   }));
   // The moment shown, in milliseconds. Null is now. It follows the slider at
